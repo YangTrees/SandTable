@@ -101,9 +101,78 @@ _PUBLIC_INTERNAL_PREFIXES = (
     "generation_", "review_", "counselor_", "risk_",
 )
 _PUBLIC_INTERNAL_KEYS = {
-    "teacher_observation", "teacher_note", "teacher_notes",
+    "teacher_observation", "teacher_note", "teacher_notes", "teacher_actions",
+    "decision_basis", "item_category_stats", "item_subcategory_stats", "item_theme_stats",
     "internal_note", "internal_notes", "process", "quality", "heightmap",
 }
+_PUBLIC_PROCESS_TEXT_MARKERS = (
+    "制作过程", "操作数据", "操作时序", "拖拽", "停顿", "撤销",
+    "推沙", "挖水", "挖出", "笔触", "动作密度", "耗时",
+    "静默", "反复操作", "操作精力", "操作过程", "创作过程",
+    "沙具共", "留白占比", "空白区域占比", "占比达", "高程差",
+    "投影面积", "沙具使用数据", "地形高度图", "画面分区空间分布",
+    "深度酝酿", "慢输出", "长时酝酿", "沙具投射量", "投射量",
+    "花费大量精力", "最终水域", "精细化校准",
+)
+
+
+def _public_strip_process_tree(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _public_strip_process_tree(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_public_strip_process_tree(item) for item in value]
+    if isinstance(value, str):
+        return _public_strip_process_sentences(value)
+    return value
+
+
+def _public_process_text(value: Any) -> bool:
+    text = str(value or "")
+    return any(marker in text for marker in _PUBLIC_PROCESS_TEXT_MARKERS)
+
+
+def _public_strip_process_sentences(value: str) -> str:
+    """Remove whole sentences that describe operation telemetry, keep the rest."""
+    if not _public_process_text(value):
+        return value
+    parts = re.split(r"(?<=[。；;])", value)
+    return "".join(part for part in parts if not _public_process_text(part)).strip()
+
+
+def _public_redact_identifiers(value: Any, identifiers: list[tuple[str, str]]) -> Any:
+    """Remove direct identifiers that a model may have copied into narrative text."""
+    if isinstance(value, dict):
+        return {key: _public_redact_identifiers(item, identifiers) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_public_redact_identifiers(item, identifiers) for item in value]
+    if isinstance(value, str):
+        text = value
+        for source, replacement in identifiers:
+            if source and len(source) >= 2:
+                text = text.replace(source, replacement)
+        return text
+    return value
+
+
+def _public_clean_chapter_one(data: dict[str, Any]) -> None:
+    """公开版第一章只保留现象描述，不复述沙具数量、留白比例、高程差等过程指标。"""
+    chapter = data.get("chapter_1_overview")
+    if not isinstance(chapter, dict):
+        return
+    for field in ("clusters", "blank_areas", "terrain_observation"):
+        value = chapter.get(field)
+        if isinstance(value, str):
+            chapter[field] = _public_strip_process_sentences(value)
+    imagery = chapter.get("scene_imagery")
+    if isinstance(imagery, list):
+        chapter["scene_imagery"] = [
+            _public_strip_process_sentences(item) if isinstance(item, str) else item
+            for item in imagery
+        ]
+    if not chapter.get("clusters"):
+        chapter["clusters"] = "画面分区布局整体较为松散，中心人物是视觉核心。"
+    if not chapter.get("blank_areas"):
+        chapter["blank_areas"] = "整体画面留白较多，仍有较多未被填满的空间。"
 
 
 def _public_scrub(value: Any) -> Any:
@@ -126,8 +195,20 @@ def _public_scrub(value: Any) -> Any:
         return (
             value.replace("九宫格", "画面分区")
             .replace("宫格", "区域")
+            .replace("挖出", "做出")
+            .replace("最终水域", "水域")
+            .replace("九维风险紧迫度", "紧迫度")
+            .replace("风险紧迫度", "紧迫度")
+            .replace("风险研判", "评估研判")
             .replace("风险分级", "评估结果")
             .replace("风险等级", "评估结果")
+            .replace("决算", "筛选")
+            .replace("Top 1-2", "1-2")
+            .replace("低投射量样本", "样本信息有限")
+            .replace("上次为样本信息有限", "上次样本信息有限")
+            .replace("沙具数量少、留白多", "沙盘线索有限")
+            .replace("压缩酝酿到输出的过渡时间", "提升任务输出效率")
+            .replace("认知酝酿", "理解")
         )
     return value
 
@@ -142,6 +223,13 @@ def public_copy(report: dict[str, Any]) -> dict[str, Any]:
     l4_guard = "L4" in level
     meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
     holistic_high = str(meta.get("holistic_screen_risk") or "").lower() == "high"
+    identity_replacements = [
+        (str(meta.get("student_name") or "").strip(), "受测者"),
+        (str(meta.get("student_no") or "").strip(), ""),
+        (str(meta.get("school_name") or "").strip(), ""),
+        (str(meta.get("class_name") or "").strip(), ""),
+        (str(meta.get("contact_phone") or "").strip(), ""),
+    ]
     data.pop("chapter_5_risk", None)
     data.pop("counselor_only", None)
     data.pop("risk_level", None)
@@ -198,11 +286,54 @@ def public_copy(report: dict[str, Any]) -> dict[str, Any]:
                     term in value for term in ("死", "自杀", "诀别", "永别", "SOS", "求救", "救命")
                 ):
                     chapter1[field] = "整体构图出现需专业核查的高危文字/符号"
+    chapter6 = data.get("chapter_6_interview")
+    if isinstance(chapter6, dict):
+        items = chapter6.get("items")
+        if isinstance(items, list):
+            chapter6["items"] = [
+                item for item in items
+                if not (isinstance(item, dict) and str(item.get("target") or "").strip() in {"教师", "老师", "班主任"})
+            ]
     if l4_guard:
         chapter8 = data.get("chapter_8_training_modules")
         if isinstance(chapter8, dict):
             chapter8["intro"] = "本阶段训练模块暂缓，具体安排以心理老师的沟通为准。"
     data = _public_scrub(data)
+    data = _public_strip_process_tree(data)
+    _public_clean_chapter_one(data)
+    chapter7 = data.get("chapter_7_career")
+    if isinstance(chapter7, dict) and not chapter7.get("career_exploration"):
+        chapter7["career_exploration"] = "暂以现有沙盘线索梳理保护性资源，职业优势排序待补充信息后再确认。"
+    if isinstance(chapter7, dict) and not chapter7.get("summary"):
+        chapter7["summary"] = "暂以现有沙盘线索梳理保护性资源，职业优势排序待补充信息后再确认。"
+    data = _public_redact_identifiers(data, identity_replacements)
+    # 递归字段黑名单只能删除结构化过程数据；模型正文仍可能把过程指标写进
+    # assessment_basis / 六维佐证。公开报告不应复述“停顿、拖拽、推沙”等操作细节。
+    public_meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    basis = public_meta.get("assessment_basis")
+    if isinstance(basis, list):
+        public_meta["assessment_basis"] = [item for item in basis if item and not _public_process_text(item)]
+    elif isinstance(basis, str):
+        public_meta["assessment_basis"] = _public_strip_process_sentences(basis)
+    dimensions = (
+        data.get("chapter_3_six_dimensions", {}).get("dimensions")
+        if isinstance(data.get("chapter_3_six_dimensions"), dict)
+        else None
+    )
+    if isinstance(dimensions, list):
+        for dimension in dimensions:
+            if not isinstance(dimension, dict):
+                continue
+            evidence = dimension.get("evidence")
+            if isinstance(evidence, list):
+                dimension["evidence"] = [item for item in evidence if item and not _public_process_text(item)]
+            elif _public_process_text(evidence):
+                dimension.pop("evidence", None)
+            for field in ("judgement", "assessment_result", "conclusion"):
+                if isinstance(dimension.get(field), str):
+                    dimension[field] = _public_strip_process_sentences(dimension[field])
+                    if not dimension[field]:
+                        dimension[field] = "暂以现有沙盘与成绩线索作探索性判断，需结合访谈确认。"
     if l4_guard:
         data["share_guard"] = {
             "blocked": False,

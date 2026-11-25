@@ -4,6 +4,7 @@ import unittest
 
 from app import report_engine
 from app.holistic import normalize_screen
+from app.prompt import build_user_prompt
 from app.utils import public_copy
 
 
@@ -129,6 +130,89 @@ class RiskPriorityTests(unittest.TestCase):
         self.assertIsNone(priority)
 
 
+class HighRiskSandplaySymbolTests(unittest.TestCase):
+    def test_single_handgun_is_l3(self):
+        payload = _payload(items=[{
+            "id": "i1", "label": "手枪", "risk_tier": "high_risk",
+            "visual_risk_type": "firearm",
+        }])
+        priority = report_engine._detect_priority(_base_report(), payload, None)
+        self.assertEqual(priority["level"], "L3_ORANGE")
+        self.assertIn("单件高危沙具", " ".join(priority["triggers"]))
+
+    def test_single_coffin_is_l4(self):
+        payload = _payload(items=[{
+            "id": "i1", "label": "棺材", "risk_tier": "high_risk",
+            "visual_risk_type": "coffin",
+        }])
+        priority = report_engine._detect_priority(_base_report(), payload, None)
+        self.assertEqual(priority["level"], "L4_RED")
+
+    def test_single_blood_stain_is_l3(self):
+        payload = _payload(items=[{
+            "id": "i1", "label": "血迹", "risk_tier": "high_risk",
+            "visual_risk_type": "blood",
+        }])
+        priority = report_engine._detect_priority(_base_report(), payload, None)
+        self.assertEqual(priority["level"], "L3_ORANGE")
+
+    def test_two_weapons_are_l4(self):
+        payload = _payload(items=[
+            {"id": "i1", "label": "手枪", "risk_tier": "high_risk", "visual_risk_type": "firearm"},
+            {"id": "i2", "label": "菜刀", "risk_tier": "high_risk", "visual_risk_type": "knife"},
+        ])
+        priority = report_engine._detect_priority(_base_report(), payload, None)
+        self.assertEqual(priority["level"], "L4_RED")
+        self.assertIn("多件高危沙具", " ".join(priority["triggers"]))
+
+    def test_corpse_figurine_is_l4(self):
+        payload = _payload(items=[{
+            "id": "i1", "label": "盖白布的人", "risk_tier": "high_risk",
+            "visual_risk_type": "corpse",
+        }])
+        priority = report_engine._detect_priority(_base_report(), payload, None)
+        self.assertEqual(priority["level"], "L4_RED")
+
+    def test_watch_context_does_not_auto_escalate(self):
+        payload = _payload(
+            sandplay_description="我在角落放了一个空棺材，旁边还有玩具手枪和医疗绷带。",
+            items=[
+                {"id": "i1", "label": "空棺材", "risk_tier": "watch", "visual_risk_type": "coffin"},
+                {"id": "i2", "label": "玩具手枪", "risk_tier": "watch", "visual_risk_type": "firearm"},
+                {"id": "i3", "label": "医疗绷带", "risk_tier": "watch", "visual_risk_type": "wound"},
+            ],
+        )
+        priority = report_engine._detect_priority(_base_report(), payload, None)
+        self.assertIsNone(priority)
+
+    def test_visual_coffin_is_l4(self):
+        screen = normalize_screen({
+            "visual_risk_level": "high",
+            "visual_risk_objects": [{
+                "type": "coffin",
+                "label": "棺材",
+                "location": "中心",
+                "orientation": "朝向人物",
+                "person_relation": "紧邻倒地人形",
+                "scene_context": "告别场景",
+                "severity": "high",
+                "evidence": "棺材与人物关系明确",
+            }],
+        })
+        payload = _payload(_holistic_screen=screen)
+        priority = report_engine._detect_priority(_base_report(), payload, None)
+        self.assertEqual(priority["level"], "L4_RED")
+
+    def test_prompt_carries_visual_risk_type(self):
+        payload = _payload(items=[{
+            "id": "i1", "label": "手枪", "risk_tier": "high_risk",
+            "visual_risk_type": "firearm", "themes": ["conflict"],
+        }])
+        prompt = build_user_prompt(payload, None, None)
+        self.assertIn("visual_risk_type", prompt)
+        self.assertIn("firearm", prompt)
+
+
 class SummaryAndComparisonTests(unittest.TestCase):
     def test_self_image_is_written_to_chapter2_without_changing_risk(self):
         report = _base_report()
@@ -177,7 +261,8 @@ class SummaryAndComparisonTests(unittest.TestCase):
         report["summary_card"] = {
             "headline": "咨询师标题",
             "risk_overview": {"count": 2, "highest_level": "L3"},
-            "public": {"headline": "家长标题", "signals": [], "next_step": "下一步"},
+            "public": {"headline": "李瑶的家长标题", "signals": [], "next_step": "下一步",
+                       "comparison": "上次为低投射量样本，评估结果可比性有限"},
         }
         report["chapter_5_risk"]["dimensions"][0]["level"] = "L3"
         report["chapter_1_overview"]["process_analysis"] = {"pace": "总耗时 453 秒"}
@@ -185,7 +270,24 @@ class SummaryAndComparisonTests(unittest.TestCase):
         report["chapter_1_overview"]["teacher_observation"] = "教师内部观察"
         report["chapter_3_six_dimensions"] = {
             "process_integration": {"summary": "制作过程内部数据"},
-            "dimensions": [{"key": "cognitive", "name": "认知", "confidence": "中"}],
+            "dimensions": [{"key": "cognitive", "name": "认知", "confidence": "中",
+                            "judgement": "认知资源分配偏向慢输出。",
+                            "assessment_result": "前期长时静默酝酿后集中完成。；3 次精细化拖拽调整沙具位置，反映主动校准。；当前五科成绩均在 90 分以上。",
+                            "evidence": ["制作过程中最长停顿 309 秒", "沙盘中心有人物沙具"]}],
+        }
+        report["meta"]["assessment_basis"] = ["沙盘作品照片 1 张", "制作过程操作数据"]
+        report["chapter_1_overview"].update({
+            "clusters": "沙具共 3 件，留白占比 93.66%。",
+            "blank_areas": "空白区域占比达 93.66%，仍有大片未填充空间。",
+            "scene_imagery": ["受测者挖出水域，高程差约 40。", "中心人物安静坐在沙岛上。"],
+        })
+        report["chapter_6_interview"]["items"].append({
+            "topic": "教师观察", "questions": ["请教师评价课堂表现。"], "target": "教师",
+        })
+        report["chapter_7_career"]["teacher_actions"] = ["请教师在课堂上多等待。"]
+        report["chapter_8_training_modules"] = {
+            "decision_basis": "先按九维风险紧迫度决算模块。",
+            "modules": [{"name": "模块一", "teacher_actions": ["教师配合观察。"]}],
         }
         report["meta"]["quality_flags"] = ["VISUAL_RISK_OBJECT", "HOLISTIC_SCREEN_MISSING", "KEEP_FLAG"]
         report["meta"]["quality_warnings"] = [
@@ -194,12 +296,15 @@ class SummaryAndComparisonTests(unittest.TestCase):
         ]
         report["meta"]["student_name"] = "李瑶"
         report["meta"]["student_no"] = "PS-QUICK"
+        report["meta"]["contact_phone"] = "13800000000"
         report["meta"]["process_metrics"] = {"long_pause_count": 1}
         report["meta"]["generation_usage"] = {"total_tokens": 100}
         public = public_copy(report)
         self.assertNotIn("chapter_5_risk", public)
         self.assertNotIn("risk_overview", public.get("summary_card", {}))
-        self.assertEqual(public["summary_card"]["headline"], "家长标题")
+        self.assertEqual(public["summary_card"]["headline"], "受测者的家长标题")
+        self.assertNotIn("李瑶", public["summary_card"]["headline"])
+        self.assertNotIn("13800000000", str(public))
         self.assertNotIn("quality_flags", public["meta"])
         self.assertNotIn("quality_warnings", public["meta"])
         self.assertNotIn("student_name", public["meta"])
@@ -211,6 +316,45 @@ class SummaryAndComparisonTests(unittest.TestCase):
         self.assertNotIn("teacher_observation", public["chapter_1_overview"])
         self.assertNotIn("process_integration", public["chapter_3_six_dimensions"])
         self.assertNotIn("heightmap", public["chapter_1_overview"])
+        self.assertEqual(public["meta"]["assessment_basis"], ["沙盘作品照片 1 张"])
+        self.assertEqual(
+            public["chapter_3_six_dimensions"]["dimensions"][0]["evidence"],
+            ["沙盘中心有人物沙具"],
+        )
+        self.assertNotIn("拖拽", public["chapter_3_six_dimensions"]["dimensions"][0]["assessment_result"])
+        self.assertIn("当前五科成绩均在 90 分以上", public["chapter_3_six_dimensions"]["dimensions"][0]["assessment_result"])
+        self.assertNotIn("沙具共", public["chapter_1_overview"]["clusters"])
+        self.assertNotIn("占比", public["chapter_1_overview"]["blank_areas"])
+        self.assertNotIn("挖出", str(public["chapter_1_overview"]["scene_imagery"]))
+        self.assertNotIn("高程差", str(public["chapter_1_overview"]["scene_imagery"]))
+        self.assertFalse(any(item.get("target") == "教师" for item in public["chapter_6_interview"]["items"]))
+        self.assertNotIn("teacher_actions", public["chapter_7_career"])
+        self.assertNotIn("teacher_actions", public["chapter_8_training_modules"]["modules"][0])
+        self.assertNotIn("decision_basis", public["chapter_8_training_modules"])
+        self.assertNotIn("九维风险紧迫度", str(public))
+        self.assertNotIn("深度酝酿", str(public))
+        self.assertNotIn("慢输出", str(public))
+        self.assertNotIn("投射量", str(public["summary_card"]))
+        self.assertTrue(public["chapter_3_six_dimensions"]["dimensions"][0]["judgement"])
+
+    def test_model_prompt_excludes_direct_identifiers(self):
+        payload = _payload()
+        payload["student"].update({
+            "name": "测试学生",
+            "student_no": "S-001",
+            "grade_level": "初二",
+            "gender": "女",
+            "school_name": "测试学校",
+            "class_name": "3 班",
+            "seat_no": "12",
+            "contact_phone": "13800000000",
+        })
+        payload["self_narrative"] = "我是测试学生，学号 S-001，在测试学校 3 班。"
+        payload["transcript_text"] = "测试学校 测试学生 13800000000 语文 90"
+        prompt = build_user_prompt(payload, "http://testserver/media/a/sandplay.png", None)
+        for value in ("测试学生", "S-001", "测试学校", "3 班", "13800000000"):
+            self.assertNotIn(value, prompt)
+        self.assertIn("初二", prompt)
 
 
 if __name__ == "__main__":

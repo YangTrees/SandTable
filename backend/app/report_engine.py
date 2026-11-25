@@ -116,8 +116,25 @@ _L3_TEXT_RE = re.compile(
 _DESTRUCTION_TEXT_RE = re.compile(
     r"(掩埋|埋掉|埋起来|埋进|埋入|推倒|砸碎|砸毁|摧毁|烧掉|焚烧|铲平|挖掉|丢弃|扔掉)"
 )
-_DEATH_ITEM_WORDS = ("骷髅", "墓碑", "棺材", "尸体", "遗照", "坟墓")
-_HIGH_RISK_ITEM_WORDS = _DEATH_ITEM_WORDS + ("匕首", "铁牢笼", "禁闭室", "镣铐")
+_VISUAL_DEATH_TYPES = {"corpse", "coffin", "memorial", "grave", "hanging"}
+_DEATH_ITEM_WORDS = (
+    "骷髅", "墓碑", "棺材", "尸体", "遗体", "遗照", "坟墓", "坟堆",
+    "骨灰盒", "上吊", "悬吊",
+)
+_HIGH_RISK_ITEM_WORDS = _DEATH_ITEM_WORDS + (
+    "匕首", "铁牢笼", "禁闭室", "镣铐", "手枪", "步枪", "菜刀", "血迹", "伤口",
+)
+
+
+def _strip_contextual_nonrisk_terms(text: str) -> str:
+    """Remove phrases that are explicitly non-risk or toy/empty context.
+
+    Keeps the keyword layer from turning "空棺材" or "玩具手枪" into a death /
+    weapon trigger while still allowing the same words in a real risk sentence.
+    """
+    for phrase in ("空棺材", "空棺", "玩具手枪", "玩具枪"):
+        text = text.replace(phrase, "")
+    return text
 
 
 def _has_exploration_disclaimer(text: str) -> bool:
@@ -1186,7 +1203,7 @@ def _visual_priority(
     report: dict[str, Any],
     payload: dict[str, Any],
 ) -> dict[str, Any] | None:
-    """视觉高危物体的分级：单件非死亡物 L3；尸体/悬吊/多件 high L4。"""
+    """视觉高危物体的分级：单件非死亡物 L3；尸体/棺材/遗照/悬吊/多件 high L4。"""
     screen = payload.get("_holistic_screen") if isinstance(payload.get("_holistic_screen"), dict) else {}
     chapter_1 = report.get("chapter_1_overview") if isinstance(report.get("chapter_1_overview"), dict) else {}
     check = chapter_1.get("holistic_visual_check") if isinstance(chapter_1.get("holistic_visual_check"), dict) else {}
@@ -1209,8 +1226,14 @@ def _visual_priority(
     high = [item for item in objects if str(item.get("severity") or "").lower() == "high"]
     death = [
         item for item in high
-        if str(item.get("type") or "") in {"corpse", "hanging"}
-        or any(word in str(item.get("label") or "") for word in ("尸体", "遗体", "上吊", "悬吊"))
+        if (
+            str(item.get("type") or "") in _VISUAL_DEATH_TYPES
+            or any(
+                word in str(item.get("label") or "")
+                for word in ("尸体", "遗体", "棺", "遗照", "灵位", "坟墓", "坟堆", "骨灰", "上吊", "悬吊", "盖白布")
+            )
+        )
+        and "空棺" not in str(item.get("label") or "")
     ]
     l4_triggers: list[str] = []
     l3_triggers: list[str] = []
@@ -1258,10 +1281,14 @@ def _detect_priority(
         str(item.get("label") or item.get("name") or "高危沙具").strip()
         for item in high_risk_items
     ]
-    severe_names = [
-        label for label in high_risk_labels
-        if any(word in label for word in _DEATH_ITEM_WORDS)
-    ]
+    severe_names = []
+    for entry in high_risk_items:
+        label = str(entry.get("label") or entry.get("name") or "高危沙具").strip()
+        visual_type = str(entry.get("visual_risk_type") or "").strip().lower()
+        if "空棺" in label or "玩具手枪" in label or "玩具枪" in label:
+            continue
+        if visual_type in _VISUAL_DEATH_TYPES or any(word in label for word in _DEATH_ITEM_WORDS):
+            severe_names.append(label)
     if severe_names:
         l4_triggers.extend(f"高危画面：{name}" for name in severe_names[:4])
     if len(high_risk_items) >= 2:
@@ -1271,13 +1298,14 @@ def _detect_priority(
             f"单件高危沙具：{high_risk_labels[0]}；降为 L3 人工复核，需结合场景语境、位置与过程证据"
         )
 
+    keyword_text = _strip_contextual_nonrisk_terms(text_blob)
     for match in _L4_TEXT_RE.finditer(text_blob):
         l4_triggers.append(f"自伤/绝望文本：{match.group(1)}")
     for word in _DEATH_ITEM_WORDS:
-        if word in text_blob:
+        if word in keyword_text:
             l4_triggers.append(f"死亡/高危关键词：{word}")
     for word in _HIGH_RISK_ITEM_WORDS:
-        if word in text_blob and word not in _DEATH_ITEM_WORDS:
+        if word in keyword_text and word not in _DEATH_ITEM_WORDS:
             l3_triggers.append(f"高危沙具关键词：{word}")
 
     for match in _DESTRUCTION_TEXT_RE.finditer(text_blob):
@@ -1956,6 +1984,13 @@ def _ensure_summary_card(report: dict[str, Any], payload: dict[str, Any]) -> Non
     risk_count = sum(1 for level in risk_levels.values() if level in {"L2", "L3", "L4"})
     highest_level = "L1"
     for level in risk_levels.values():
+        if level in _RISK_LABELS and int(level[1]) > int(highest_level[1]):
+            highest_level = level
+    # 顶部红色预警可高于九维表分级，摘要必须与第五章总体等级保持一致。
+    risk_chapter = report.get("chapter_5_risk") if isinstance(report.get("chapter_5_risk"), dict) else {}
+    for candidate in (risk_chapter.get("overall_level"), (report.get("priority_banner") or {}).get("level")):
+        matched = re.search(r"L[1-4]", str(candidate or "").upper())
+        level = matched.group(0) if matched else ""
         if level in _RISK_LABELS and int(level[1]) > int(highest_level[1]):
             highest_level = level
     comparison = report.get("longitudinal_comparison") if isinstance(report.get("longitudinal_comparison"), dict) else {}

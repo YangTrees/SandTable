@@ -938,7 +938,7 @@
       <b>隐私提示</b>
       后台仅限教职员工使用。学生请从学生心理沙盘测评入口登录；家长 / 学生分享页会自动隐藏风险研判章节。
     </div>
-    <a class="rail-link" href="sandplay_workbench_react.html" id="backToWorkbench" target="_blank" rel="noopener">
+    <a class="rail-link" href="/workbench" id="backToWorkbench" target="_blank" rel="noopener">
       <span>学生测评入口</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M7 17 17 7M9 7h8v8"/></svg>
     </a>
@@ -1165,7 +1165,7 @@
       <div class="form-field full"><label for="userStudentNo">学生编号</label><input id="userStudentNo" name="student_no" placeholder="学生角色填写，如：PS-2026-018"><span class="form-hint">编号用于关联测评档案，可留空。</span></div>
       <div class="form-field full"><label for="userPassword">登录密码</label><div class="password-control"><input id="userPassword" name="password" type="password" autocomplete="new-password" placeholder="留空则不修改或暂不设置"><button class="password-toggle" type="button" data-password-toggle="userPassword" aria-label="显示密码" aria-pressed="false"><svg class="pw-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 12S5.8 5.8 12 5.8s9.8 6.2 9.8 6.2-3.6 6.2-9.8 6.2S2.2 12 2.2 12Z"/><circle cx="12" cy="12" r="2.7"/></svg><svg class="pw-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1c.5-.1.9-.1 1.4-.1 6.2 0 9.8 6 9.8 6a14.4 14.4 0 0 1-3.1 3.3"/><path d="M6.7 7.3C4 9 2.2 12 2.2 12s3.6 6.2 9.8 6.2c1.3 0 2.5-.3 3.6-.7"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div><span class="form-hint" id="userPasswordHint">新增用户可在此设置初始密码；编辑用户时填写新密码会立即重置并踢出该账号的其他登录。</span></div>
       <div class="form-divider"></div>
-      <div class="form-field full"><span class="form-hint">角色变更后，该账号下一次刷新页面时生效。学生账号只能进入学生心理沙盘测评入口；班主任可进入后台，但看不到风险研判章节。密码需至少 8 位并同时包含字母和数字。</span></div>
+      <div class="form-field full"><span class="form-hint">角色变更后，该账号下一次刷新页面时生效。学生账号只能进入学生心理沙盘测评入口；班主任可进入后台，但只能查看本班名单与班级汇总，不能打开个体报告或风险章节。密码需至少 8 位并同时包含字母和数字。</span></div>
     </form>
   </div>
   <div class="drawer-foot">

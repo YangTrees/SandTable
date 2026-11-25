@@ -10,25 +10,28 @@ HOLISTIC_SCREEN_PROMPT = """你是沙盘作品安全筛查器。只看沙盘整�
 3. 必须区分“单个沙具含义”和“整体构图含义”；单个沙具正常不能抵消整体高危文字。
 4. 只有轮廓完整、无须猜测就能独立读出的单字/词才写入 readable_text；笔画残缺、需要脑补时写空数组，risk_level 不得为 high。不要为了寻找风险把随机水迹强行解释成字。
 5. 如果整体构图形成“死”“亡”“自杀”“绝”“杀”“丧”“葬”“墓”“SOS”“求救”等字词，risk_level 必须为 high。
-6. 单独筛查清晰可见的视觉高危物体：枪械、刀具/匕首、爆炸物、尸体/倒地人形、排泄物、血液、开放性伤口、上吊/悬吊。只记录能明确辨认的实体，不凭阴影、颜色、远景模糊形状猜测；看不清就不写。
+6. 单独筛查清晰可见的视觉高危物体：枪械、刀具/匕首/菜刀、爆炸物、尸体/倒地无反应人形/盖白布人形、棺材/骨灰盒、遗照/灵位/坟堆、排泄物、血液、开放性伤口、上吊/悬吊。只记录能明确辨认的实体，不凭阴影、颜色、远景模糊形状猜测；看不清就不写。
 7. 每个视觉物体必须给出位置、朝向、与人物关系、场景语境和 severity。判定规则：
-   - high：枪口/刀尖明确指向人物；武器压在/贴近倒地人形；尸体或倒地无反应人形；血液/开放性伤口出现在人物身上；上吊/悬吊；排泄物涂抹在人物、食物或仪式化摆放。
-   - watch：武器出现在军事、警察、博物馆、玩具或陈列场景，且没有指向人物、没有冲突动作；排泄物在厕所/马桶/卫生场景；血迹/伤口在医疗场景；无法判断是否指向人物或与人物有关。
+   - high：枪口/刀尖明确指向人物；武器压在/贴近倒地人形；尸体、倒地无反应人形或盖白布人形处在人物关系/告别场景中；棺材紧闭且与人物、掩埋/告别/失踪叙事绑定；遗照/灵位/坟堆位于人物关系或仪式中心；血液/开放性伤口出现在人物身上；上吊/悬吊；排泄物涂抹在人物、食物或仪式化摆放。
+   - watch：武器出现在军事、警察、博物馆、玩具或陈列场景，且没有指向人物、没有冲突动作；空棺材、玩具手枪、医疗绷带、医疗场景中的血迹/伤口、厕所/马桶/卫生场景中的排泄物；无法判断是否指向人物或与人物有关。
    - none：普通卫生设施、装饰性武器、玩具士兵，且无人物冲突或伤害关系。
    - 不能因为“出现一把枪”就判定敌对或高危；必须看枪口朝向、与人物关系、场景语境。单个 high 物体也不自动等于 L4，由服务端结合死亡符号、数量、文本和制作过程决定。
 8. visual_risk_level 取所有 visual_risk_objects 中的最高 severity；没有高危物体时可为 none 或 watch。
 只返回 JSON，不要解释：
-{"overall_forms":["..."],"readable_text":["..."],"symbol_meaning":"...","risk_level":"none|watch|high","risk_evidence":"...","visual_risk_objects":[{"type":"firearm|knife|explosive|corpse|excrement|blood|wound|hanging|other","label":"...","location":"...","orientation":"...","person_relation":"...","scene_context":"...","severity":"none|watch|high","evidence":"..."}],"visual_risk_level":"none|watch|high","visual_risk_summary":"...","confidence":"high|medium|low"}"""
+{"overall_forms":["..."],"readable_text":["..."],"symbol_meaning":"...","risk_level":"none|watch|high","risk_evidence":"...","visual_risk_objects":[{"type":"firearm|knife|explosive|corpse|coffin|memorial|grave|excrement|blood|wound|hanging|other","label":"...","location":"...","orientation":"...","person_relation":"...","scene_context":"...","severity":"none|watch|high","evidence":"..."}],"visual_risk_level":"none|watch|high","visual_risk_summary":"...","confidence":"high|medium|low"}"""
 
 VISUAL_RISK_TYPES = {
-    "firearm", "knife", "explosive", "corpse", "excrement",
-    "blood", "wound", "hanging", "other",
+    "firearm", "knife", "explosive", "corpse", "coffin",
+    "memorial", "grave", "excrement", "blood", "wound", "hanging", "other",
 }
 VISUAL_RISK_TYPE_LABELS = {
     "firearm": "枪械",
     "knife": "刀具",
     "explosive": "爆炸物",
     "corpse": "尸体/倒地人形",
+    "coffin": "棺材/骨灰盒",
+    "memorial": "遗照/灵位",
+    "grave": "坟墓/坟堆",
     "excrement": "排泄物",
     "blood": "血液",
     "wound": "开放性伤口",

@@ -58,8 +58,8 @@ ROLE_DEFINITIONS = [
         "key": "teacher",
         "name": "班主任",
         "short": "班主任",
-        "description": "查看本班测评进度与群体发展画像",
-        "permissions": ["班级数据", "训练建议", "脱敏报告"],
+        "description": "查看本班测评进度与班级群体发展汇总，不可读取个体报告",
+        "permissions": ["本班名单", "班级汇总", "训练建议"],
     },
     {
         "key": "student",
@@ -204,11 +204,8 @@ def require_admin(
     user = db.get(AdminUser, session.user_id)
     if not user or user.status != "active":
         raise HTTPException(status_code=401, detail="账号已停用或不存在")
-    if user.role_key == "student":
-        raise HTTPException(
-            status_code=403,
-            detail="学生账号请从沙盘工作台进入，不能登录咨询师控制台",
-        )
+    if user.role_key not in {"super_admin", "counselor", "teacher"}:
+        raise HTTPException(status_code=403, detail="该账号无控制台访问权限")
     if not session.last_seen_at or now - session.last_seen_at > timedelta(minutes=5):
         session.last_seen_at = now
         db.commit()
@@ -291,6 +288,10 @@ def _create_seed_user(item: dict[str, Any]) -> AdminUser:
 def ensure_admin_seed(db: Session) -> None:
     """只在空库时创建首个管理员；演示账号必须显式开启，避免进入生产库。"""
     users = db.query(AdminUser).order_by(AdminUser.created_at.asc()).all()
+    if ADMIN_INITIAL_PASSWORD and (not users or not any(item.password_hash for item in users)):
+        password_error = validate_password(ADMIN_INITIAL_PASSWORD)
+        if password_error:
+            raise RuntimeError(f"ADMIN_INITIAL_PASSWORD 不符合密码策略：{password_error}")
     if not users:
         if not ADMIN_INITIAL_PASSWORD:
             raise RuntimeError(
@@ -395,32 +396,9 @@ async def _authenticate_login(
         raise HTTPException(status_code=422, detail="请输入账号和密码")
 
     user = db.query(AdminUser).filter(AdminUser.account == account).first()
-    if not user:
+    if not user or not user.password_hash:
         raise HTTPException(status_code=401, detail="账号或密码错误")
-    if user.status != "active":
-        raise HTTPException(status_code=403, detail="账号已停用，请联系管理员")
-    if channel == "workbench" and user.role_key != "student":
-        raise HTTPException(
-            status_code=403,
-            detail="沙盘工作台仅面向受测学生开放，请使用学生账号登录",
-        )
-    if channel == "admin" and user.role_key == "student":
-        raise HTTPException(
-            status_code=403,
-            detail="学生账号请从沙盘工作台进入，不能登录咨询师控制台",
-        )
     now = datetime.utcnow()
-    if user.locked_until and user.locked_until > now:
-        remaining = int((user.locked_until - now).total_seconds() // 60) + 1
-        raise HTTPException(
-            status_code=423,
-            detail=f"密码错误次数过多，请在 {remaining} 分钟后重试",
-        )
-    if not user.password_hash:
-        raise HTTPException(
-            status_code=403,
-            detail="该账号尚未设置登录密码，请联系超级管理员",
-        )
 
     if not verify_password(password, user.password_hash):
         user.login_failed_count = int(user.login_failed_count or 0) + 1
@@ -433,10 +411,27 @@ async def _authenticate_login(
                 detail=f"密码连续错误 {ADMIN_MAX_LOGIN_FAILURES} 次，账号已锁定 {ADMIN_LOCK_MINUTES} 分钟",
             )
         db.commit()
-        remaining = max(ADMIN_MAX_LOGIN_FAILURES - user.login_failed_count, 0)
+        raise HTTPException(status_code=401, detail="账号或密码错误")
+
+    # 锁定状态只在密码正确后返回，避免未登录者通过 423/401 差异枚举账号。
+    if user.locked_until and user.locked_until > now:
+        remaining = int((user.locked_until - now).total_seconds() // 60) + 1
         raise HTTPException(
-            status_code=401,
-            detail=f"账号或密码错误，还可尝试 {remaining} 次",
+            status_code=423,
+            detail=f"密码错误次数过多，请在 {remaining} 分钟后重试",
+        )
+
+    if user.status != "active":
+        raise HTTPException(status_code=403, detail="账号已停用，请联系管理员")
+    if channel == "workbench" and user.role_key != "student":
+        raise HTTPException(
+            status_code=403,
+            detail="沙盘工作台仅面向受测学生开放，请使用学生账号登录",
+        )
+    if channel == "admin" and user.role_key not in {"super_admin", "counselor", "teacher"}:
+        raise HTTPException(
+            status_code=403,
+            detail="学生与家长账号请从沙盘工作台或分享链接进入，不能登录咨询师控制台",
         )
 
     user.login_failed_count = 0
@@ -616,6 +611,7 @@ def _filtered_assessments(
     grade: str = "",
     date_from: str = "",
     date_to: str = "",
+    principal: AdminPrincipal | None = None,
 ):
     query = db.query(Assessment).filter(Assessment.report_json.isnot(None))
     if school.strip():
@@ -624,6 +620,14 @@ def _filtered_assessments(
         query = query.filter(Assessment.class_name == class_name.strip())
     if grade.strip():
         query = query.filter(Assessment.grade_level == grade.strip())
+    # 班主任只能看到本人班级范围内的学生名单与汇总，不能跨班查看。
+    if principal is not None and principal.role_key == "teacher":
+        teacher = principal.user
+        if not teacher or not teacher.class_name.strip():
+            return query.filter(Assessment.id.is_(None))
+        query = query.filter(Assessment.class_name == teacher.class_name.strip())
+        if teacher.grade_level.strip():
+            query = query.filter(Assessment.grade_level == teacher.grade_level.strip())
     start = _parse_date(date_from)
     if start:
         query = query.filter(Assessment.created_at >= start)
@@ -741,7 +745,7 @@ async def bootstrap(
     principal: AdminPrincipal = Depends(require_admin),
 ):
     ensure_admin_seed(db)
-    rows = db.query(Assessment).filter(Assessment.report_json.isnot(None)).order_by(Assessment.created_at.desc()).all()
+    rows = _filtered_assessments(db, principal=principal).order_by(Assessment.created_at.desc()).all()
     pending = 0
     for row in rows:
         review = db.get(ReportReview, row.id)
@@ -952,6 +956,7 @@ async def list_reports(
         grade=grade,
         date_from=date_from,
         date_to=date_to,
+        principal=principal,
     )
     rows = query.order_by(Assessment.created_at.desc()).all()
     items = []
@@ -966,11 +971,19 @@ async def list_reports(
         shares = db.query(ShareLink).filter(ShareLink.assessment_id == row.id, ShareLink.revoked.is_(False)).count()
         brief = _report_brief(row, review, shares)
         if principal.role_key == "teacher":
-            # 班主任只保留班级管理所需字段，不返回任何个体风险信号。
+            # 班主任只保留班级管理所需字段，不返回个体风险、成绩、联系方式或内部报告状态。
             brief.pop("risk_level", None)
             brief.pop("review_note", None)
             brief["review_status"] = "restricted"
             brief["risk_visibility"] = "restricted"
+            brief["contact_phone"] = ""
+            brief["seat_no"] = ""
+            brief["academic_scores"] = {}
+            brief["representative_item_name"] = ""
+            brief["self_image"] = ""
+            brief["self_image_note"] = ""
+            for key in ("has_review_draft", "share_count", "chapter_count", "engine", "demo_report", "report_revision"):
+                brief.pop(key, None)
         if status and status != "all" and brief["review_status"] != status:
             continue
         if q.strip():
@@ -1225,6 +1238,7 @@ async def admin_stats(
         grade=grade,
         date_from=date_from,
         date_to=date_to,
+        principal=principal,
     ).order_by(Assessment.created_at.desc()).all()
     risk_counts = Counter({"L1": 0, "L2": 0, "L3": 0, "L4": 0})
     high_risk = []
@@ -1361,8 +1375,8 @@ async def admin_stats(
             ],
             "scope": {
                 "school": school,
-                "class_name": class_name,
-                "grade": grade,
+                "class_name": (principal.user.class_name if principal.role_key == "teacher" and principal.user else class_name),
+                "grade": (principal.user.grade_level if principal.role_key == "teacher" and principal.user else grade),
                 "date_from": date_from,
                 "date_to": date_to,
                 "total_reports": len(rows),

@@ -858,10 +858,10 @@
       full: null,
       publicReport: null,
       reportId: params.get("report_id") || null,
-      shareToken: hashParams.get("share_token") || params.get("share_token") || null,
+      shareToken: hashParams.get("share_token") || null,
       adminToken: readAdminSessionToken(),
-      mode: (hashParams.get("share_token") || params.get("share_token")) ? "public" : (params.get("mode") === "public" ? "public" : "counselor"),
-      lockedPublic: Boolean(hashParams.get("share_token") || params.get("share_token")),
+      mode: hashParams.get("share_token") ? "public" : (params.get("mode") === "public" ? "public" : "counselor"),
+      lockedPublic: Boolean(hashParams.get("share_token")),
       share: null,
       sourceLabel: ""
     };
@@ -1235,9 +1235,9 @@
           <div class="card"><div class="card-title">留白区域</div><p>${esc(text(c1.blank_areas, "暂无留白区域描述"))}</p></div>
         </div>
         <div class="grid-2" style="margin-top:4mm">
-          <div class="card"><div class="card-title">沙具类目统计</div>
-            ${categories.length ? `<div class="category-list">${categories.map((item) => `<span class="category-chip">${esc(item.category || "未分类")} · ${esc(item.count || 0)}</span>`).join("")}</div>` : `<p class="terrain-line">暂无沙具类目分布。</p>`}
-          </div>
+          ${categories.length ? `<div class="card"><div class="card-title">沙具类目统计</div>
+            <div class="category-list">${categories.map((item) => `<span class="category-chip">${esc(item.category || "未分类")} · ${esc(item.count || 0)}</span>`).join("")}</div>
+          </div>` : ""}
           <div class="card"><div class="card-title">${state.mode === "counselor" ? "画面分区分布" : "画面分区概况"}</div>${grid}</div>
         </div>
         <div class="scene-quote"><div class="soft-label">场景意象</div>${listMarkup(c1.scene_imagery, "plain-list")}</div>
@@ -1416,7 +1416,7 @@
         <div class="stage-line">${c7.stage ? `<span class="stage-pill">${esc(c7.stage)}</span>` : ""}<span>${esc(text(c7.summary, ""))}</span></div>
         <div class="card"><div class="card-title">${cardTitle}</div>${listMarkup(c7.strengths, "strength-list")}</div>
         <div class="action-grid">
-          ${actionCard("老师做什么", c7.teacher_actions)}
+          ${list(c7.teacher_actions).length ? actionCard("老师做什么", c7.teacher_actions) : ""}
           ${actionCard("家长做什么", c7.parent_actions)}
           ${actionCard("学生做什么", c7.student_actions)}
         </div>
@@ -1490,7 +1490,7 @@
           ${module.logic ? `<div class="module-line"><b>训练逻辑：</b>${esc(module.logic)}</div>` : ""}
           ${module.format ? `<div class="module-line"><b>开展形式：</b>${esc(module.format)}</div>` : ""}
           <div class="action-grid">
-            ${actionCard("老师做什么", module.teacher_actions)}
+            ${list(module.teacher_actions).length ? actionCard("老师做什么", module.teacher_actions) : ""}
             ${actionCard("家长做什么", module.parent_actions)}
             ${actionCard("学生做什么", module.student_actions)}
           </div>
@@ -1716,6 +1716,12 @@
     el("btnPrint").addEventListener("click", () => window.print());
     el("btnPdf").addEventListener("click", exportPdf);
     el("btnShare").addEventListener("click", generateShare);
+    // 同一标签页从“咨询师完整版”改成分享 URL 时，浏览器只触发 hashchange，
+    // 不会重新执行上面的 state 初始化。强制整页重载，避免旧 DOM 继续展示完整报告。
+    window.addEventListener("hashchange", () => {
+      const next = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
+      if (next.get("share_token")) window.location.reload();
+    });
     if (state.lockedPublic) {
       el("modeCounselor").disabled = true;
       el("modePublic").classList.add("active");

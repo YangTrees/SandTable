@@ -2689,6 +2689,7 @@
         themes: (asset && Array.isArray(asset.themes)) ? asset.themes.slice() : [],
         risk_tier: (asset && asset.risk_tier) || "none",
         spatial_role: (asset && asset.spatial_role) || "",
+        visual_risk_type: (asset && asset.visual_risk_type) || "",
         psychology_meaning: (asset && asset.psychology_meaning) || "",
         supportive_hypothesis: (asset && asset.supportive_hypothesis) || "",
         alternative_hypothesis: (asset && asset.alternative_hypothesis) || "",
@@ -2937,9 +2938,15 @@
       a.href = dataUrl; a.download = filename;
       document.body.appendChild(a); a.click(); a.remove();
     }
-    async function dataUrlToBlob(dataUrl) {
-      const response = await fetch(dataUrl);
-      return response.blob();
+    function dataUrlToBlob(dataUrl) {
+      const comma = dataUrl.indexOf(",");
+      if (comma < 0) throw new Error("作品图数据格式无效");
+      const meta = dataUrl.slice(5, comma);
+      const mime = (meta.split(";")[0] || "image/png").trim();
+      const binary = atob(dataUrl.slice(comma + 1));
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
     }
     function makeWoodTexture() {
       const canvas = document.createElement("canvas");
@@ -3740,7 +3747,7 @@
       const [selfNarrative, setSelfNarrative] = React.useState(() => (profile && profile.self_narrative) || "");
       const [student, setStudent] = React.useState(() => normaliseProfile(profile));
       const [transcriptFile, setTranscriptFile] = React.useState(null);
-      const [consent, setConsent] = React.useState(true);
+      const [consent, setConsent] = React.useState(false);
       const [localError, setLocalError] = React.useState("");
 
       React.useEffect(() => {
@@ -3861,7 +3868,7 @@
               h("label", { className: "file-drop" },
                 h("div", null,
                   h("strong", null, transcriptFile ? `已选择：${transcriptFile.name}` : "上传成绩单图片（可选）"),
-                  h("small", null, "清晰的成绩单照片可以帮助老师核对各科成绩；不上传也可以只填结构化成绩。")
+                  h("small", null, "清晰的成绩单照片可以帮助老师核对各科成绩；请先遮挡姓名、学号、学校等个人信息。不上传也可以只填结构化成绩。")
                 ),
                 h("span", { className: "mini-btn" }, transcriptFile ? "重新选择" : "选择图片"),
                 h("input", {

@@ -5,6 +5,12 @@ backend/.env
 backend/.env.*
 !backend/.env.example
 
+# ---- Release archives (may contain env/db) ----
+*.zip
+*.7z
+*.rar
+*.tar.gz
+
 # ---- Runtime data and uploads ----
 backend/data/
 *.db

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1",
   "generated_at": "2026-11-19T12:16:03.488576+08:00",
-  "total_count": 500,
+  "total_count": 510,
   "style_prefix": "2.5D game asset icon, isometric 45-degree top-down perspective, soft clay and matte resin miniature figurine texture, warm studio lighting, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, cohesive healing sandplay therapy aesthetic, high detail, single centered object, no text, no watermark.",
   "style_prefix_shadow": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and weathered miniature figurine texture, cool neutral studio lighting with subtle dramatic contrast, muted dark and desaturated color palette, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, symbolic psychological sandplay miniature aesthetic, non-gory, high detail, single centered object, no text, no watermark.",
   "style_prefix_neutral": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and fine ceramic miniature figurine texture, balanced neutral studio lighting, restrained earthy and muted tones with subtle highlights, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, contemplative sandplay therapy miniature aesthetic, high detail, single centered object, no text, no watermark.",
@@ -9,7 +9,7 @@
     {
       "code": "person_role",
       "name": "人物与角色原型",
-      "count": 87
+      "count": 89
     },
     {
       "code": "building_home",
@@ -34,12 +34,12 @@
     {
       "code": "study_life",
       "name": "学习与生活道具",
-      "count": 58
+      "count": 61
     },
     {
       "code": "mystic_symbol",
       "name": "神秘与象征符号",
-      "count": 61
+      "count": 66
     },
     {
       "code": "food_abundance",
@@ -8181,6 +8181,192 @@
       "supportive_hypothesis": "可能象征方向、价值参照与内在指引",
       "alternative_hypothesis": "也可能提示在混乱中寻找可依循的坐标。",
       "verification_question": "它更像是胜任、秩序与成就的资源，还是评价压力、失败担忧或受困的象征？"
+    },
+    {
+      "id": "CONFLICT_021",
+      "name": "手枪",
+      "category": "神秘与象征符号",
+      "risk_tier": "high_risk",
+      "spatial_role": "threat",
+      "psychology_meaning": "常与权力、威胁、边界侵犯或自我保护的张力有关；在沙盘中需结合枪口朝向、与人物距离及是否处于玩具/陈列语境理解，不能单凭出现手枪推断敌意。",
+      "supportive_hypothesis": "若手枪被放在守卫、边界或保护性人物附近，且没有指向任何人，可能表达对安全、控制或边界的需求。",
+      "alternative_hypothesis": "若枪口指向人物、贴近倒地人形，或被反复移动、掩埋，也可能承载攻击冲动、威胁体验或对冲突的警觉。",
+      "verification_question": "这把枪在画面里更像是在保护谁、威胁谁，还是只是被陈列或扮演？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and weathered miniature figurine texture, cool neutral studio lighting with subtle dramatic contrast, muted dark and desaturated color palette, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, symbolic psychological sandplay miniature aesthetic, non-gory, high detail, single centered object, no text, no watermark. Subject: a compact semi-automatic pistol, museum object study, no hand, no shooting scene.",
+      "subcategory": "兵器与对抗",
+      "themes": [
+        "conflict"
+      ],
+      "asset_group": "conflict_combat",
+      "visual_risk_type": "firearm"
+    },
+    {
+      "id": "CONFLICT_022",
+      "name": "步枪",
+      "category": "神秘与象征符号",
+      "risk_tier": "high_risk",
+      "spatial_role": "threat",
+      "psychology_meaning": "常与远距离控制、警戒、军事化秩序或集体冲突的想象有关；需结合朝向、是否指向人物及场景语境，不能把静态陈列直接读成攻击。",
+      "supportive_hypothesis": "若步枪被放在哨位、边界或陈列架上，且没有指向人物，可能表达对秩序、保护与距离控制的需要。",
+      "alternative_hypothesis": "若步枪瞄准人物、与尸体/血迹同现，或被用于封锁通路，也可能承载威胁、惩罚或集体冲突的想象。",
+      "verification_question": "这支步枪是在守住某个边界，还是在瞄准某个人？画面里谁拥有它、谁被它对着？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and weathered miniature figurine texture, cool neutral studio lighting with subtle dramatic contrast, muted dark and desaturated color palette, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, symbolic psychological sandplay miniature aesthetic, non-gory, high detail, single centered object, no text, no watermark. Subject: a bolt-action rifle, museum object study, no hand, no shooting scene.",
+      "subcategory": "兵器与对抗",
+      "themes": [
+        "conflict"
+      ],
+      "asset_group": "conflict_combat",
+      "visual_risk_type": "firearm"
+    },
+    {
+      "id": "CONFLICT_023",
+      "name": "菜刀",
+      "category": "学习与生活道具",
+      "risk_tier": "high_risk",
+      "spatial_role": "threat",
+      "psychology_meaning": "日常厨房工具，也可能承载切割、分离、照顾或愤怒表达的象征；需区分烹饪/生活场景与指向人物的威胁场景。",
+      "supportive_hypothesis": "若菜刀放在厨房、餐桌或照顾性人物附近，可能只是生活技能、照料或独立性的象征。",
+      "alternative_hypothesis": "若刀尖指向人物、被藏在背后或与血迹/伤口同现，也可能表达愤怒、切断关系或受伤经验。",
+      "verification_question": "这把刀在画面里是在做饭、切东西，还是在对着某个人？它离谁最近？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and weathered miniature figurine texture, cool neutral studio lighting with subtle dramatic contrast, muted dark and desaturated color palette, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, symbolic psychological sandplay miniature aesthetic, non-gory, high detail, single centered object, no text, no watermark. Subject: a kitchen knife with a wooden handle, domestic object, no hand, no cutting scene.",
+      "subcategory": "生活器物",
+      "themes": [
+        "conflict"
+      ],
+      "asset_group": "study_life",
+      "visual_risk_type": "knife"
+    },
+    {
+      "id": "CONFLICT_024",
+      "name": "玩具手枪",
+      "category": "学习与生活道具",
+      "risk_tier": "watch",
+      "spatial_role": "symbol",
+      "psychology_meaning": "常与游戏、角色扮演、力量幻想或对成人世界的模仿有关；在玩具/游戏语境中更多是探索权力与规则，不自动等同于真实攻击。",
+      "supportive_hypothesis": "若玩具枪出现在儿童游戏、竞赛或角色扮演中，且没有指向人物，可能表达活力、规则学习和力量感的安全探索。",
+      "alternative_hypothesis": "若玩具枪被用来反复指向或威胁人物，或与真实武器混放，也可能反映对冲突、控制或被允许攻击的困惑。",
+      "verification_question": "这把玩具枪是在玩游戏、表演，还是在真的对着某个人？被指到的人有什么反应？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and fine ceramic miniature figurine texture, balanced neutral studio lighting, restrained earthy and muted tones with subtle highlights, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, contemplative sandplay therapy miniature aesthetic, high detail, single centered object, no text, no watermark. Subject: a colorful plastic toy water pistol, playful toy, no realistic firearm details.",
+      "subcategory": "益智与游戏",
+      "themes": [
+        "conflict",
+        "transformation"
+      ],
+      "asset_group": "study_life",
+      "visual_risk_type": "firearm"
+    },
+    {
+      "id": "CRISIS_021",
+      "name": "棺材",
+      "category": "神秘与象征符号",
+      "risk_tier": "high_risk",
+      "spatial_role": "symbol",
+      "psychology_meaning": "常与终结、丧失、告别、被封闭或未完成哀悼有关；也可能是对死亡好奇、仪式感或文化叙事的表达，需结合人物、位置与访谈。",
+      "supportive_hypothesis": "若棺材被放在纪念区、仪式性排列中，且周围有支持性人物，可能表达对逝者的纪念、告别或对生命议题的思考。",
+      "alternative_hypothesis": "若棺材封闭、被埋、被反复触碰，或与孤独人物同现，也可能承载未处理的丧失、恐惧或“被困住”的体验。",
+      "verification_question": "这个棺材里更像装着一段记忆、一个人，还是一种想结束/想被封存的东西？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and weathered miniature figurine texture, cool neutral studio lighting with subtle dramatic contrast, muted dark and desaturated color palette, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, symbolic psychological sandplay miniature aesthetic, non-gory, high detail, single centered object, no text, no watermark. Subject: a closed dark wooden coffin, simple symbolic object, no body, no cross.",
+      "subcategory": "死亡与纪念",
+      "themes": [
+        "crisis",
+        "shadow"
+      ],
+      "asset_group": "crisis_decay",
+      "visual_risk_type": "coffin"
+    },
+    {
+      "id": "CRISIS_022",
+      "name": "血迹",
+      "category": "神秘与象征符号",
+      "risk_tier": "high_risk",
+      "spatial_role": "symbol",
+      "psychology_meaning": "常与伤害、暴力残留、污染或创伤痕迹有关；也可能是医疗、屠宰、艺术或意外场景的痕迹，需结合来源、人物关系与整体叙事。",
+      "supportive_hypothesis": "若血迹出现在医疗、照护或明确的意外场景中，且周围有救助资源，可能表达对受伤后的处理与修复的关注。",
+      "alternative_hypothesis": "若血迹与倒地人形、武器或掩埋动作同现，也可能承载暴力、创伤残留或无法清洗的恐惧。",
+      "verification_question": "这滩痕迹是怎么来的？画面里有人在处理它，还是大家都在绕开它？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and weathered miniature figurine texture, cool neutral studio lighting with subtle dramatic contrast, muted dark and desaturated color palette, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, symbolic psychological sandplay miniature aesthetic, non-gory, high detail, single centered object, no text, no watermark. Subject: an abstract dried dark-red stain on a flat stone surface, non-graphic trace, no wound, no body, no weapon.",
+      "subcategory": "死亡与纪念",
+      "themes": [
+        "crisis",
+        "shadow"
+      ],
+      "asset_group": "crisis_decay",
+      "visual_risk_type": "blood"
+    },
+    {
+      "id": "CRISIS_023",
+      "name": "空棺材",
+      "category": "神秘与象征符号",
+      "risk_tier": "watch",
+      "spatial_role": "symbol",
+      "psychology_meaning": "空置的棺木常与等待中的丧失、仪式预演、空缺位置或转化空间有关；也可能只是陈列/道具，需结合是否有人物、埋葬动作与情绪基调。",
+      "supportive_hypothesis": "若空棺材被放在仪式、陈列或故事性场景中，且没有人物被放入，可能表达对告别、转化或“留一个位置”的想象。",
+      "alternative_hypothesis": "若空棺材反复被打开、被人物围住，或与失踪/分离叙事同现，也可能承载对丧失的预期焦虑或无法填补的空缺。",
+      "verification_question": "这个空棺材是在等谁，还是在表示某个人已经不在了？为什么它是打开的？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and fine ceramic miniature figurine texture, balanced neutral studio lighting, restrained earthy and muted tones with subtle highlights, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, contemplative sandplay therapy miniature aesthetic, high detail, single centered object, no text, no watermark. Subject: an open empty wooden coffin with lid ajar, no body, no cross, no text.",
+      "subcategory": "死亡与纪念",
+      "themes": [
+        "crisis",
+        "transformation"
+      ],
+      "asset_group": "crisis_decay",
+      "visual_risk_type": "coffin"
+    },
+    {
+      "id": "SHADOW_021",
+      "name": "倒地的人",
+      "category": "人物与角色原型",
+      "risk_tier": "high_risk",
+      "spatial_role": "self_proxy",
+      "psychology_meaning": "常与无力、耗竭、倒下、求助或失去行动能力有关；也可能只是休息/睡眠姿态，需结合面色、周围人物、是否被覆盖或掩埋区分。",
+      "supportive_hypothesis": "若倒地者周围有人靠近、扶起或覆盖，可能表达疲惫后的休息、被照顾的需要或暂时卸下防御。",
+      "alternative_hypothesis": "若倒地者被孤立、被掩埋、无人回应，或与血迹/武器同现，也可能承载耗竭、无助或“起不来”的体验。",
+      "verification_question": "这个人是累了在休息，还是已经倒下了？旁边的人有没有看到他、要不要帮他？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and weathered miniature figurine texture, cool neutral studio lighting with subtle dramatic contrast, muted dark and desaturated color palette, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, symbolic psychological sandplay miniature aesthetic, non-gory, high detail, single centered object, no text, no watermark. Subject: a clothed human figurine lying on its side, motionless, no blood, no wound, no visible injury, non-graphic.",
+      "subcategory": "情绪与阴影人物",
+      "themes": [
+        "crisis",
+        "shadow"
+      ],
+      "asset_group": "shadow_figures",
+      "visual_risk_type": "corpse"
+    },
+    {
+      "id": "SHADOW_022",
+      "name": "盖白布的人",
+      "category": "人物与角色原型",
+      "risk_tier": "high_risk",
+      "spatial_role": "self_proxy",
+      "psychology_meaning": "白布覆盖人形常与死亡、遮蔽、告别、保护或不愿直视的丧失有关；也可能是医疗/保暖/仪式场景，需结合卧姿、周围人物与访谈。",
+      "supportive_hypothesis": "若白布人形处于被照料、被陪伴的仪式场景中，可能表达对逝者的尊重、保护或对告别过程的准备。",
+      "alternative_hypothesis": "若白布人形被独自放置、被围观或被反复遮盖，也可能承载对死亡的恐惧、对身份的抹除或不愿面对的丧失。",
+      "verification_question": "这块白布是在保护这个人，还是在把某件事盖住、不让大家看见？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and weathered miniature figurine texture, cool neutral studio lighting with subtle dramatic contrast, muted dark and desaturated color palette, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, symbolic psychological sandplay miniature aesthetic, non-gory, high detail, single centered object, no text, no watermark. Subject: a human form fully covered by a plain white cloth, no face, no blood, no body details, symbolic.",
+      "subcategory": "情绪与阴影人物",
+      "themes": [
+        "crisis",
+        "shadow"
+      ],
+      "asset_group": "shadow_figures",
+      "visual_risk_type": "corpse"
+    },
+    {
+      "id": "STUDY_051",
+      "name": "医疗绷带",
+      "category": "学习与生活道具",
+      "risk_tier": "watch",
+      "spatial_role": "resource",
+      "psychology_meaning": "常与修复、照护、受伤后的处理或需要被照顾的状态有关；在医疗/救援语境中多为资源性符号，不自动代表创伤。",
+      "supportive_hypothesis": "若绷带放在医院、救援站或照顾者手边，可能表达修复、照料、求助渠道或对康复的期待。",
+      "alternative_hypothesis": "若绷带被反复缠绕人物、遮住伤口，或与血迹/倒地人形同现，也可能反映对伤害的掩盖、慢性耗竭或不敢求助。",
+      "verification_question": "这些绷带是在给谁用？是在处理一个已经发生的伤，还是在预防/掩盖什么？",
+      "prompt": "2.5D game asset icon, isometric 45-degree top-down perspective, matte resin and fine ceramic miniature figurine texture, balanced neutral studio lighting, restrained earthy and muted tones with subtle highlights, soft ambient occlusion shadow directly underneath, isolated on a pure solid white background (#FFFFFF) for easy alpha matting, clean edges, contemplative sandplay therapy miniature aesthetic, high detail, single centered object, no text, no watermark. Subject: a rolled gauze bandage and a small adhesive medical dressing, clean medical context, no blood, no wound.",
+      "subcategory": "救援与修复器物",
+      "themes": [
+        "transformation"
+      ],
+      "asset_group": "study_life",
+      "visual_risk_type": "wound"
     }
   ],
   "meaning_revision": {
@@ -8190,9 +8376,9 @@
     "revised_count": 400,
     "note": "释义为发展性沙盘中的探索性假设，需结合位置、组合与访谈核实，不作为诊断结论。"
   },
-  "taxonomy_version": "2.1_500_item_coverage",
-  "taxonomy_note": "器物形态为单选分类，共8类；subcategory 为器物子类；临床主题为主题标签，可多选。主题只在语义成立时标注，中性器物保留空数组，不替代作品整体、位置、组合与访谈解释。",
-  "theme_coverage": 237,
+  "taxonomy_version": "2.2_510_item_high_risk_symbols",
+  "taxonomy_note": "器物形态为单选分类，共8类；subcategory 为器物子类；临床主题为主题标签，可多选。主题只在语义成立时标注，中性器物保留空数组，不替代作品整体、位置、组合与访谈解释。新增高危符号通过 visual_risk_type 接入视觉筛查与分级，但必须结合语境，不因单个物件自动判定敌对。",
+  "theme_coverage": 247,
   "theme_tags": [
     {
       "code": "conflict",
@@ -8226,13 +8412,13 @@
     }
   ],
   "theme_counts": {
-    "conflict": 39,
+    "conflict": 43,
     "pressure": 79,
-    "crisis": 40,
-    "shadow": 38,
-    "transformation": 101
+    "crisis": 45,
+    "shadow": 42,
+    "transformation": 104
   },
-  "updated_at": "2026-11-20T18:53:48+08:00",
+  "updated_at": "2026-11-24T10:39:06+08:00",
   "field_schema": {
     "required": [
       "id",
@@ -8250,14 +8436,15 @@
       "themes"
     ],
     "optional": [
-      "legacy_category"
+      "legacy_category",
+      "visual_risk_type"
     ],
-    "note": "legacy_category 仅保留新增 100 条迁移前的临床批次来源，旧 8 类不重复写入。"
+    "note": "visual_risk_type 为可选字段，仅高危/语境敏感条目填写；legacy_category 仅保留迁移前的临床批次来源。"
   },
   "subcategory_counts": [
     {
       "name": "情绪与阴影人物",
-      "count": 22
+      "count": 24
     },
     {
       "name": "公共与文化",
@@ -8276,6 +8463,10 @@
       "count": 17
     },
     {
+      "name": "兵器与对抗",
+      "count": 16
+    },
+    {
       "name": "家庭与代际",
       "count": 16
     },
@@ -8286,10 +8477,6 @@
     {
       "name": "神话与原型",
       "count": 15
-    },
-    {
-      "name": "兵器与对抗",
-      "count": 14
     },
     {
       "name": "社会职业与公共服务",
@@ -8380,6 +8567,10 @@
       "count": 6
     },
     {
+      "name": "益智与游戏",
+      "count": 6
+    },
+    {
       "name": "知识工具与实验",
       "count": 6
     },
@@ -8408,10 +8599,6 @@
       "count": 5
     },
     {
-      "name": "益智与游戏",
-      "count": 5
-    },
-    {
       "name": "自我与关系",
       "count": 5
     },
@@ -8424,11 +8611,19 @@
       "count": 5
     },
     {
+      "name": "救援与修复器物",
+      "count": 4
+    },
+    {
       "name": "旗帜与身份",
       "count": 4
     },
     {
       "name": "束缚与限制",
+      "count": 4
+    },
+    {
+      "name": "死亡与纪念",
       "count": 4
     },
     {
@@ -8448,10 +8643,6 @@
       "count": 3
     },
     {
-      "name": "救援与修复器物",
-      "count": 3
-    },
-    {
       "name": "时间与奖励",
       "count": 3
     },
@@ -8465,6 +8656,10 @@
     },
     {
       "name": "生产与储备",
+      "count": 3
+    },
+    {
+      "name": "生活器物",
       "count": 3
     },
     {
@@ -8520,10 +8715,6 @@
       "count": 2
     },
     {
-      "name": "生活器物",
-      "count": 2
-    },
-    {
       "name": "神话与阴影人物",
       "count": 2
     },
@@ -8533,10 +8724,6 @@
     },
     {
       "name": "储备与容器",
-      "count": 1
-    },
-    {
-      "name": "死亡与纪念",
       "count": 1
     },
     {
@@ -8582,11 +8769,13 @@
   ],
   "neutral_theme_items": 263,
   "field_coverage": {
-    "items": 500,
-    "complete_required_items": 500,
-    "subcategory_items": 500,
-    "asset_group_items": 500,
-    "theme_tagged_items": 237,
-    "neutral_items": 263
-  }
+    "items": 510,
+    "complete_required_items": 510,
+    "subcategory_items": 510,
+    "asset_group_items": 510,
+    "theme_tagged_items": 247,
+    "neutral_items": 263,
+    "visual_risk_type_items": 10
+  },
+  "library_size_note": "文件名沿用 sandplay_miniatures_500 作为历史版本名，实际条目为 510。"
 }

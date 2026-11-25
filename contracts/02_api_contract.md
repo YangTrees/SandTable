@@ -32,7 +32,7 @@
 - 教职员工通过 `POST /api/v1/admin/login` 登录，学生通过 `POST /api/v1/workbench/login` 登录；成功后返回会话 token。
 - 后续请求使用 `Authorization: Bearer <token>`；会话默认 12 小时，可在 `.env` 配置。
 - `/api/v1/admin/*` 拒绝学生账号；`/api/v1/workbench/*` 只接受学生账号。
-- 个体报告、审核、修订、分享、撤回接口只允许 `counselor` 与 `super_admin`；`teacher` 只能访问班级汇总，服务端会移除个体风险字段。
+- 个体报告、审核、修订、分享、撤回接口只允许 `counselor` 与 `super_admin`；`teacher` 只能访问本人班级范围内的名单与汇总，服务端会移除个体风险字段、成绩、联系方式、座位、代表沙具与内部生成状态。
 - `X-Counselor-Token` 仅作为受控运维脚本的兼容入口，必须同时设置 `ENABLE_SERVICE_TOKEN=true` 和强随机 `COUNSELOR_TOKEN` 才生效；默认关闭且没有内置默认值。
 - 公开分享报告使用 `GET /api/v1/share/access`，在请求头 `X-Share-Token` 中携带分享令牌，不把令牌放进 JSON 接口路径。
 
@@ -118,6 +118,9 @@
       "label": "灯塔",
       "category": "建筑与庇护",
       "grid_key": "center",
+      "risk_tier": "none",
+      "spatial_role": "resource",
+      "visual_risk_type": "",
       "position": { "x": 0.12, "z": -0.08 },
       "scale": 1,
       "rotation": 0,
@@ -209,9 +212,10 @@
 
 风险优先规则（服务端硬门控）：
 
-- 单件非死亡类 `high_risk` 沙具 → `L3_ORANGE`，需人工复核场景语境。
-- 死亡类符号（骷髅/墓碑/棺材/尸体/遗照/坟墓）、两件及以上 `high_risk`、明确的负向文本、掩埋/破坏过程 → `L4_RED`。
-- 视觉高危物体单独筛查：单件枪械/刀具/血/伤/排泄物等 `high` 物体 → L3；尸体/悬吊/两件及以上 `high` 物体 → L4；军事/警察/博物馆/玩具陈列或厕所/医疗语境 → 最多 `watch`，不自动升级。
+- 单件非死亡类 `high_risk` 沙具（枪械/刀具/血迹/伤口等，或 `visual_risk_type` 为 `firearm`/`knife`/`blood`/`wound`）→ `L3_ORANGE`，需人工复核场景语境。
+- 死亡类符号（`visual_risk_type` 为 `corpse`/`coffin`/`memorial`/`grave`/`hanging`，或名称含骷髅/墓碑/棺材/尸体/遗体/遗照/坟墓/坟堆/骨灰盒/上吊/悬吊）、两件及以上 `high_risk`、明确的负向文本、掩埋/破坏过程 → `L4_RED`。
+- 视觉高危物体单独筛查：单件枪械/刀具/血迹/伤口/排泄物等 `high` 物体 → L3；尸体/盖白布人形/棺材/遗照/坟墓/悬吊/两件及以上 `high` 物体 → L4；军事/警察/博物馆/玩具陈列、空棺材、玩具手枪、医疗绷带或厕所/医疗语境 → 最多 `watch`，不自动升级。
+- `visual_risk_type` 只是沙具的预标注类型，不是场景结论；`risk_tier=high_risk` 也不等于画面中的物体一定 `high`，仍须结合位置、朝向、人物关系与整体构图判断。
 
 报告 `meta` 关键字段：
 
@@ -262,6 +266,7 @@ Demo 回退默认关闭（`ALLOW_DEMO_REPORT=false`）。模型失败时返回 5
 
 - 无需登录会话，但必须携带 `X-Share-Token: <token>`。
 - 返回脱敏后的报告；风险章节、风险等级、咨询师字段和原始记录不回传。
+- 分享版不返回制作过程、沙具数量、留白占比、高程差、投射量、深度酝酿等过程指标与算法化措辞，也不返回 `teacher_actions`、`decision_basis` 和面向教师的访谈问题。
 - 链接过期或撤销返回 410/404。
 
 `GET /share/{token}`：兼容旧二维码的跳转入口，会 303 跳到 fragment 形式；新分享链接不再使用该路径。
@@ -291,7 +296,7 @@ Demo 回退默认关闭（`ALLOW_DEMO_REPORT=false`）。模型失败时返回 5
 
 新建/更新字段：`name / account / role_key / department / grade_level / class_name / student_no / status`。
 
-- `role_key` ∈ `counselor / teacher / student / parent`。
+- `role_key` ∈ `counselor / teacher / student`；家长不建登录账号，只通过分享链接查看脱敏报告。
 - `status` ∈ `active / disabled`。
 - 账号重复返回 409。
 

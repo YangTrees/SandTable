@@ -5,6 +5,7 @@ import hmac
 import io
 import json
 import logging
+import os
 import re
 import time
 import uuid
@@ -31,8 +32,10 @@ from .admin_api import (
     workbench_router,
 )
 from .config import (
+    ALLOW_DEMO_REPORT,
     APP_ENV,
     CORS_ORIGINS,
+    COUNSELOR_TOKEN,
     ENABLE_API_DOCS,
     ENABLE_MANUAL,
     ENABLE_SERVICE_TOKEN,
@@ -61,6 +64,7 @@ from .utils import (
 )
 
 MAX_IMAGE_BYTES = 24 * 1024 * 1024
+MAX_ASSESSMENT_BODY_BYTES = 96 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 20_000_000
 REPORT_VIEWER_PATH = Path(__file__).resolve().parents[2] / "report_viewer_v2.html"
 ADMIN_DASHBOARD_PATH = Path(__file__).resolve().parents[2] / "admin_dashboard.html"
@@ -73,6 +77,8 @@ logger = logging.getLogger(__name__)
 
 
 def _validate_release_config() -> None:
+    if APP_ENV not in {"production", "development"}:
+        raise RuntimeError("APP_ENV 必须为 production 或 development，禁止使用未知环境绕过发布校验")
     if APP_ENV != "production":
         return
     release_errors: list[str] = []
@@ -80,18 +86,32 @@ def _validate_release_config() -> None:
         release_errors.append("PUBLIC_BASE_URL 必须为 https:// 公网域名")
     if "*" in CORS_ORIGINS:
         release_errors.append("CORS_ORIGINS 不能包含通配符 *")
+    if any(origin.startswith("http://") for origin in CORS_ORIGINS):
+        release_errors.append("生产环境 CORS_ORIGINS 必须全部使用 https://")
     if not MEDIA_SIGNING_SECRET_CONFIGURED:
-        release_errors.append("必须设置 MEDIA_SIGNING_SECRET（或 COUNSELOR_TOKEN）")
+        release_errors.append("必须设置 MEDIA_SIGNING_SECRET（不能复用服务令牌）")
+    media_secret_value = os.getenv("MEDIA_SIGNING_SECRET", "").strip()
+    if len(media_secret_value) < 32:
+        release_errors.append("MEDIA_SIGNING_SECRET 必须独立设置且至少 32 个字符")
+    if COUNSELOR_TOKEN and media_secret_value == COUNSELOR_TOKEN:
+        release_errors.append("MEDIA_SIGNING_SECRET 不能复用 COUNSELOR_TOKEN，必须使用独立随机密钥")
     if ENABLE_API_DOCS:
         release_errors.append("生产环境必须设置 ENABLE_API_DOCS=false")
     if ENABLE_MANUAL:
         release_errors.append("生产环境必须设置 ENABLE_MANUAL=false，避免内部手册和截图公网暴露")
     if SEED_DEMO_USERS:
         release_errors.append("生产环境必须设置 SEED_DEMO_USERS=false")
+    if ALLOW_DEMO_REPORT:
+        release_errors.append("生产环境必须设置 ALLOW_DEMO_REPORT=false，禁止用演示报告替代真实评估")
+    if ENABLE_SERVICE_TOKEN:
+        release_errors.append("生产环境必须关闭 ENABLE_SERVICE_TOKEN，运维请使用管理员 Bearer 会话")
+    if MULTIMODAL_API_KEY:
+        if not os.getenv("MULTIMODAL_BASE_URL", "").strip():
+            release_errors.append("启用多模态模型时必须显式设置 MULTIMODAL_BASE_URL，禁止使用默认外部端点")
+        if not os.getenv("MULTIMODAL_MODEL", "").strip():
+            release_errors.append("启用多模态模型时必须显式设置 MULTIMODAL_MODEL")
     if release_errors:
         raise RuntimeError("生产发布配置未通过：" + "；".join(release_errors))
-    if ENABLE_SERVICE_TOKEN:
-        logger.warning("生产环境已开启 ENABLE_SERVICE_TOKEN，请确认令牌仅用于受控运维")
 
 
 @asynccontextmanager
@@ -122,6 +142,17 @@ app.add_middleware(
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    if request.method == "POST" and request.url.path == "/api/v1/assessments":
+        length = request.headers.get("content-length")
+        try:
+            content_length = int(length or 0)
+        except ValueError:
+            content_length = 0
+        if content_length > MAX_ASSESSMENT_BODY_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"ok": False, "error": {"code": "PAYLOAD_TOO_LARGE", "message": "提交内容超过 96MB"}},
+            )
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -141,6 +172,11 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
         )
+    if request.url.path.startswith(("/api/", "/media/")):
+        response.headers.setdefault("Cache-Control", "no-store")
+    if response.headers.get("content-type", "").lower().startswith("text/html"):
+        # 报告、后台与分享页不应被搜索引擎索引或快照。
+        response.headers.setdefault("X-Robots-Tag", "noindex, nofollow, noarchive")
     return response
 
 
@@ -165,7 +201,10 @@ async def protected_media(assessment_id: str, filename: str, exp: int = 0, sig: 
     return FileResponse(
         path,
         media_type="image/png",
-        headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        },
     )
 
 
@@ -214,6 +253,8 @@ def _decode_base64(value: str | None) -> bytes | None:
         return None
     if value.startswith("data:"):
         value = value.split(",", 1)[-1]
+    if len(value) > MAX_IMAGE_BYTES * 2:
+        raise HTTPException(status_code=413, detail="图片数据超过 24MB")
     try:
         return base64.b64decode(value, validate=True)
     except Exception as exc:
@@ -228,9 +269,9 @@ def _normalise_uploaded_image(content: bytes, label: str = "图片") -> bytes:
         with Image.open(io.BytesIO(content)) as image:
             if image.format not in {"PNG", "JPEG", "WEBP"}:
                 raise HTTPException(status_code=422, detail=f"{label}仅支持 PNG、JPEG 或 WebP")
-            image.load()
             if image.width * image.height > 20_000_000:
                 raise HTTPException(status_code=413, detail=f"{label}像素尺寸过大")
+            image.load()
             buffer = io.BytesIO()
             image.convert("RGB").save(buffer, format="PNG", optimize=True)
             normalised = buffer.getvalue()
@@ -245,7 +286,7 @@ def _normalise_uploaded_image(content: bytes, label: str = "图片") -> bytes:
 
 async def _read_upload(upload: UploadFile | None, base64_value: str | None) -> bytes:
     if upload:
-        content = await upload.read()
+        content = await upload.read(MAX_IMAGE_BYTES + 1)
     else:
         content = _decode_base64(base64_value) or b""
     if not content:
@@ -257,7 +298,7 @@ async def _read_upload(upload: UploadFile | None, base64_value: str | None) -> b
 
 async def _read_optional_upload(upload: UploadFile | None, base64_value: str | None) -> bytes | None:
     if upload:
-        content = await upload.read()
+        content = await upload.read(MAX_IMAGE_BYTES + 1)
     else:
         content = _decode_base64(base64_value)
     if not content:
@@ -444,6 +485,7 @@ def _previous_assessment_context(db: Session, row: Assessment) -> dict[str, Any]
         db.query(Assessment)
         .filter(
             Assessment.student_no == student_no,
+            Assessment.school_name == (row.school_name or ""),
             Assessment.id != row.id,
             Assessment.report_json.isnot(None),
             Assessment.status == "completed",
@@ -953,7 +995,7 @@ async def workbench_page():
 @app.get("/share/{token}")
 async def share_page(request: Request, token: str, db: Session = Depends(get_db)):
     link, _ = _get_share_or_error(request, token, db)
-    return RedirectResponse(url=f"/report-viewer#share_token={link.token}", status_code=303)
+    return RedirectResponse(url=f"/report-viewer#share_token={link.token}", status_code=303, headers=_HTML_NO_STORE)
 
 
 @app.delete("/api/v1/shares/{token}")

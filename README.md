@@ -5,16 +5,17 @@
 ## 功能
 
 - Three.js 3D 沙盘：固定 4:3（1200 × 900）沙箱，支持堆沙、挖沙、挖水、抚平、笔刷直径与力度、撤销 / 重做、沙具水平镜像
-- 500 件沙具库：按器物分类与子类检索，支持搜索、分类筛选和场景内微调
+- 510 件沙具库：按器物分类与子类检索，支持搜索、分类筛选和场景内微调
 - 工作台档案：学生登录后只读显示姓名、学号、学部 / 年级 / 班级；身份以账号为准，学生不能自行改档案
 - 制作过程记录：实时计时、过程快照（最多 6 张）、地形操作计数、空间关系、九宫格分布与留白估算
 - 收尾流程：选择代表沙具，填写沙盘描述、给沙盘起名与可选补充；完成后提交给心理老师，学生端只显示提交回执与脱敏简略报告
 - 九章节报告：整体概览、意象假设、六维方向、学业表现、风险研判、访谈建议、生涯优势、训练模块、总体建议
 - 认知维度证据门控：有自述 / 成绩 / 教师观察时不直接由空间分布推断学科能力；缺证时标注“理论假说·待核实”
 - 管理后台：报告范围筛选、评估统计、审核队列、AI 正文修订草稿、审核通过后生成分享二维码
-- 双版本报告：咨询师完整版与家长 / 学生脱敏版；风险章节仅咨询师可见，班主任账号只能查看班级汇总，不能读取个体报告
+- 双版本报告：咨询师完整版与家长 / 学生脱敏版；风险章节仅咨询师可见，班主任账号只能查看本班学生名单与班级汇总，不能读取个体报告或风险章节
 - 入口隔离：`/admin` 只接受教职员工账号，`/workbench` 只接受学生账号；学生账号只能由超级管理员创建
 - 分享链接默认 30 天有效，令牌放在 URL fragment 中，通过请求头访问分享接口，避免进入访问日志
+- 家长 / 学生分享版额外过滤制作过程指标（沙具数量、留白占比、高程差、投射量等）、算法化措辞与教师专属内容
 - Demo 报告显式标识，默认关闭（`ALLOW_DEMO_REPORT=false`）
 
 ## 技术结构
@@ -35,8 +36,8 @@ report_viewer.html              旧版报告页，保留但不再由后端提供
 admin_dashboard.html            管理后台
 backend/app/                    FastAPI 应用、数据模型、报告引擎
 backend/data/                   本地 SQLite 与上传文件（已忽略）
-assets/sandplay_miniatures_500.json   500 件沙具主数据
-assets/sandplay_miniatures_500.csv    500 行字段审计表
+assets/sandplay_miniatures_500.json   510 件沙具主数据（文件名沿用历史版本名）
+assets/sandplay_miniatures_500.csv    510 行字段审计表
 assets/generated/sandplay_library.js  运行时沙具库（内嵌 WebP）
 assets/generated/transparent/         透明底 PNG / WebP 素材
 assets/vendor/                     本地化前端依赖（ECharts / React / Three.js / html2pdf / Tailwind）
@@ -82,11 +83,12 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 5. `ENABLE_MANUAL=false`，不要将内部操作手册与后台截图暴露到公网
 6. `ENABLE_SERVICE_TOKEN=false`，并清空 `COUNSELOR_TOKEN`
 7. `SEED_DEMO_USERS=false`，不要复制本地演示数据库
-8. 配置独立强随机 `MEDIA_SIGNING_SECRET`；沙盘图与成绩单图片只通过短期签名 URL 提供，不能公开枚举 `/media`
-9. 使用 PostgreSQL、持久化上传目录或对象存储，并配置定时备份
-10. 反向代理启用 HTTPS、WAF / IP 限流、访问日志脱敏和进程守护
-11. 首次初始化后移除 `ADMIN_INITIAL_PASSWORD`
-12. 使用真实浏览器完成学生登录、提交、后台审核、报告查看与分享链接回归
+8. 配置独立强随机 `MEDIA_SIGNING_SECRET`（至少 32 个字符，不能复用服务令牌）；沙盘图与成绩单图片只通过短期签名 URL 提供，不能公开枚举 `/media`
+9. `ALLOW_DEMO_REPORT=false`，禁止用演示报告替代真实评估
+10. 使用 PostgreSQL、持久化上传目录或对象存储，并配置定时备份
+11. 反向代理启用 HTTPS、WAF / IP 限流、访问日志脱敏和进程守护
+12. 首次初始化后移除 `ADMIN_INITIAL_PASSWORD`
+13. 使用真实浏览器完成学生登录、提交、后台审核、报告查看与分享链接回归
 
 ## 主要接口
 
@@ -115,8 +117,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 - `assets/generated/transparent/`：透明底沙具素材，PNG 与 WebP 各一份
 - `assets/generated/sandplay_library.js`：运行时库，图片以 WebP data URI 内嵌
-- `assets/sandplay_miniatures_500.json`：沙具分类、子类、释义、支持性 / 替代性假设、访谈核验问题、风险层级与空间角色
-- `assets/sandplay_miniatures_500.csv`：500 行字段审计表
+- `assets/sandplay_miniatures_500.json`：沙具分类、子类、释义、支持性 / 替代性假设、访谈核验问题、风险层级、空间角色与 `visual_risk_type`（高危/语境敏感条目）
+- `assets/sandplay_miniatures_500.csv`：510 行字段审计表
 
 未提交 `assets/generated/white/`：生成阶段的白底原图体积较大，运行时不需要，保留在本地用于重新抠图。
 

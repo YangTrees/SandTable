@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Bundle the 500 transparent sandplay assets into one browser-loadable JS file.
+"""Bundle the 510 transparent sandplay assets into one browser-loadable JS file.
 
 The workbench is opened from file://, where WebGL textures loaded from relative
 file paths are blocked by the opaque origin. Embedding compressed WebP bytes as
@@ -119,6 +119,7 @@ def main() -> int:
             "themes": item.get("themes", []),
             "risk_tier": item.get("risk_tier", "none"),
             "spatial_role": item.get("spatial_role", ""),
+            "visual_risk_type": item.get("visual_risk_type", ""),
             "psychology_meaning": item.get("psychology_meaning", ""),
             "supportive_hypothesis": item.get("supportive_hypothesis", ""),
             "alternative_hypothesis": item.get("alternative_hypothesis", ""),
