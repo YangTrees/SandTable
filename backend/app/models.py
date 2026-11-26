@@ -41,7 +41,7 @@ class Assessment(Base):
     report_engine: Mapped[str] = mapped_column(String(40), default="demo")
     report_revision: Mapped[int] = mapped_column(Integer, default=0)
 
-    status: Mapped[str] = mapped_column(String(24), default="completed", index=True)
+    status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -12,11 +12,46 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 - 健康检查：`http://127.0.0.1:8000/api/v1/health`
-- Swagger：`http://127.0.0.1:8000/docs`
-- 默认数据库：`data/sandplay.db`
-- 上传文件：`data/uploads/<assessment_id>/`
+- Swagger：`http://127.0.0.1:8000/docs`（生产默认关闭）
+- 开发环境默认数据库：`data/sandplay.db`
+- 开发环境上传文件：`data/uploads/<assessment_id>/`
+- 生产环境：PostgreSQL + OSS + Redis 报告队列，启动时会强制校验，缺一项即拒绝启动
 - 分享页：`http://127.0.0.1:8000/share/<token>`（303 跳转到 `/report-viewer?share_token=<token>`）
 - 报告精排页：`http://127.0.0.1:8000/report-viewer?report_id=<id>&mode=counselor`
+
+## 生产环境运行
+
+```env
+APP_ENV=production
+DATABASE_URL=postgresql+psycopg://sandplay:password@rm-xxx.pg.rds.aliyuncs.com:5432/sandplay
+REDIS_URL=redis://:password@r-xxx.redis.rds.aliyuncs.com:6379/0
+REPORT_QUEUE_ENABLED=true
+OSS_BUCKET=sandplay-prod
+OSS_ENDPOINT=https://oss-cn-beijing-internal.aliyuncs.com
+OSS_PUBLIC_ENDPOINT=https://oss-cn-beijing.aliyuncs.com
+OSS_ACCESS_KEY_ID=...
+OSS_ACCESS_KEY_SECRET=...
+```
+
+Web 进程：
+
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4 --proxy-headers
+```
+
+报告 Worker（独立进程/独立 ECS，按并发能力设置 `REPORT_WORKER_MAX_JOBS`）：
+
+```bash
+arq app.worker.WorkerSettings
+```
+
+数据库迁移脚本：
+
+```bash
+python -m scripts.migrate_sqlite_to_postgres \
+  --sqlite data/sandplay.db \
+  --postgres "$DATABASE_URL"
+```
 
 ## 前端接入
 
@@ -116,7 +151,7 @@ MULTIMODAL_TIMEOUT_SECONDS=180
 DATABASE_URL=postgresql+psycopg://sandplay:password@127.0.0.1:5432/sandplay
 ```
 
-表结构由 SQLAlchemy 在启动时自动创建。生产环境建议改用 Alembic 管理迁移，并替换默认咨询师令牌、限制 `CORS_ORIGINS`、把 `PUBLIC_BASE_URL` 改成手机可访问的局域网或公网地址。
+表结构由 SQLAlchemy 在启动时自动创建并补齐复合索引；已有 SQLite 数据用 `scripts/migrate_sqlite_to_postgres.py` 迁移。生产环境还应替换默认咨询师令牌、限制 `CORS_ORIGINS`、把 `PUBLIC_BASE_URL` 改成 HTTPS 域名。
 
 ## 当前联调结果
 

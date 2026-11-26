@@ -18,7 +18,7 @@ import qrcode
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.orm import Session
@@ -44,15 +44,20 @@ from .config import (
     MEDIA_SIGNING_SECRET_CONFIGURED,
     MULTIMODAL_API_KEY,
     MULTIMODAL_MODEL,
+    OSS_CONFIGURED,
     PUBLIC_BASE_URL,
+    REDIS_URL,
+    REPORT_QUEUE_ENABLED,
     SEED_DEMO_USERS,
     SHARE_DEFAULT_EXPIRES_DAYS,
-    UPLOAD_DIR,
 )
-from .db import SessionLocal, get_db, init_db
+from .db import DATABASE_URL_RESOLVED, SessionLocal, get_db, init_db
 from .models import Assessment, ReportReview, ShareLink
 from .report_engine import generate_report
+from .report_queue import enqueue_report
+from .report_service import generate_and_store_report, previous_assessment_context
 from .schemas import AssessmentPayload, ShareRequest
+from .storage import storage
 from .utils import (
     iso_utc,
     media_signature,
@@ -82,6 +87,12 @@ def _validate_release_config() -> None:
     if APP_ENV != "production":
         return
     release_errors: list[str] = []
+    if DATABASE_URL_RESOLVED.startswith("sqlite"):
+        release_errors.append("生产环境必须使用 PostgreSQL，不能继续使用 SQLite")
+    if REPORT_QUEUE_ENABLED and not REDIS_URL:
+        release_errors.append("生产环境必须配置 REDIS_URL，报告任务不能留在 Web 进程内")
+    if not OSS_CONFIGURED:
+        release_errors.append("生产环境必须配置 OSS_BUCKET、OSS_ENDPOINT，以及 OSS_ACCESS_KEY_ID/SECRET 或 OSS_ECS_ROLE_NAME")
     if not PUBLIC_BASE_URL.startswith("https://"):
         release_errors.append("PUBLIC_BASE_URL 必须为 https:// 公网域名")
     if "*" in CORS_ORIGINS:
@@ -186,7 +197,11 @@ app.include_router(workbench_router)
 
 @app.get("/media/{assessment_id}/{filename}")
 async def protected_media(assessment_id: str, filename: str, exp: int = 0, sig: str = ""):
-    """只提供短期签名 URL，避免公开静态目录被枚举或热链接。"""
+    """只提供短期签名 URL，避免公开静态目录被枚举或热链接。
+
+    OSS 已配置时直接 302 到 OSS 短期签名 URL，避免图片流量绕回应用节点；
+    本地开发环境仍由应用读取 UPLOAD_DIR。
+    """
     if not re.fullmatch(r"[A-Za-z0-9_-]+", assessment_id or ""):
         raise HTTPException(status_code=404, detail="资源不存在")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+\.png", filename or ""):
@@ -195,11 +210,24 @@ async def protected_media(assessment_id: str, filename: str, exp: int = 0, sig: 
         raise HTTPException(status_code=403, detail="图片链接已过期，请重新打开报告")
     if not hmac.compare_digest(sig, media_signature(assessment_id, filename, exp)):
         raise HTTPException(status_code=403, detail="图片链接签名无效")
-    path = UPLOAD_DIR / assessment_id / filename
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="资源不存在")
-    return FileResponse(
-        path,
+
+    oss_url = storage.signed_url(None, assessment_id, filename)
+    if oss_url:
+        return RedirectResponse(
+            url=oss_url,
+            status_code=307,
+            headers={
+                "Cache-Control": "private, max-age=300",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    try:
+        content = storage.read_bytes(None, assessment_id, filename)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="资源不存在") from exc
+    return Response(
+        content=content,
         media_type="image/png",
         headers={
             "X-Content-Type-Options": "nosniff",
@@ -308,13 +336,9 @@ async def _read_optional_upload(upload: UploadFile | None, base64_value: str | N
     return _normalise_uploaded_image(content, "成绩单图片")
 
 
-def _store_bytes(assessment_id: str, name: str, content: bytes) -> tuple[str, str]:
-    directory = UPLOAD_DIR / assessment_id
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / name
-    path.write_bytes(content)
-    rel = f"{assessment_id}/{name}"
-    return str(path), rel
+def _store_bytes(assessment_id: str, name: str, content: bytes) -> str:
+    """写入 OSS（生产）或本地 UPLOAD_DIR（开发），返回存储引用。"""
+    return storage.store_bytes(assessment_id, name, content)
 
 
 def _clean_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -476,97 +500,9 @@ def _student_report_brief(row: Assessment) -> dict[str, Any] | None:
     }
 
 
-def _previous_assessment_context(db: Session, row: Assessment) -> dict[str, Any]:
-    """同一学生上一份已完成报告的轻量摘要，不复制整份历史报告。"""
-    student_no = str(row.student_no or "").strip()
-    if not student_no:
-        return {}
-    previous = (
-        db.query(Assessment)
-        .filter(
-            Assessment.student_no == student_no,
-            Assessment.school_name == (row.school_name or ""),
-            Assessment.id != row.id,
-            Assessment.report_json.isnot(None),
-            Assessment.status == "completed",
-            Assessment.created_at <= row.created_at,
-        )
-        .order_by(Assessment.created_at.desc())
-        .first()
-    )
-    if not previous:
-        return {}
-    try:
-        report = json.loads(previous.report_json or "{}")
-    except json.JSONDecodeError:
-        return {}
-    chapter5 = report.get("chapter_5_risk") if isinstance(report.get("chapter_5_risk"), dict) else {}
-    risk_dimensions = [
-        {
-            "key": str(item.get("key") or ""),
-            "name": str(item.get("name") or ""),
-            "level": str(item.get("level") or "L1").upper(),
-            "label": str(item.get("label") or ""),
-        }
-        for item in (chapter5.get("dimensions") or [])
-        if isinstance(item, dict)
-    ]
-    sample = ((report.get("meta") or {}).get("sample_quality") or {}) if isinstance(report.get("meta"), dict) else {}
-    return {
-        "assessment_id": previous.id,
-        "report_no": str((report.get("meta") or {}).get("report_no") or f"PS-{previous.id[:8].upper()}"),
-        "created_at": iso_utc(previous.created_at),
-        "generated_at": str((report.get("meta") or {}).get("generated_at") or ""),
-        "engine": str(previous.report_engine or ""),
-        "lean_only": bool(sample.get("low_projection")),
-        "representative_item_name": str(previous.representative_item_name or ""),
-        "self_image": str(getattr(previous, "self_image", "") or ""),
-        "risk_dimensions": risk_dimensions,
-    }
-
-
 @app.get("/api/v1/health")
 async def health(request: Request):
     return ok(request, {"status": "ok", "time": iso_utc(datetime.utcnow())})
-
-
-async def _generate_report_in_background(
-    assessment_id: str,
-    report_payload: dict[str, Any],
-    sandplay_image: bytes,
-    transcript_image: bytes | None,
-    image_url: str,
-    transcript_url: str | None,
-) -> None:
-    """学生提交后异步生成报告，避免提交请求阻塞在多模态模型上。"""
-    try:
-        report, engine = await generate_report(
-            report_payload,
-            sandplay_image=sandplay_image,
-            transcript_image=transcript_image,
-            image_url=image_url,
-            transcript_url=transcript_url,
-        )
-    except Exception:
-        logger.exception("后台生成测评报告失败 assessment_id=%s", assessment_id)
-        with SessionLocal() as db:
-            row = db.get(Assessment, assessment_id)
-            if row is not None and row.status != "completed":
-                row.status = "failed"
-                db.commit()
-        return
-
-    with SessionLocal() as db:
-        row = db.get(Assessment, assessment_id)
-        if row is None:
-            logger.warning("后台报告生成完成但测评记录不存在 assessment_id=%s", assessment_id)
-            return
-        if row.status == "completed":
-            return
-        row.report_json = json.dumps(report, ensure_ascii=False)
-        row.report_engine = engine
-        row.status = "completed"
-        db.commit()
 
 
 @app.post("/api/v1/assessments")
@@ -619,11 +555,10 @@ async def create_assessment(
     transcript_bytes = await _read_optional_upload(transcript_image, transcript_image_base64)
 
     assessment_id = new_id()
-    sandplay_path, sandplay_rel = _store_bytes(assessment_id, "sandplay.png", sandplay_bytes)
+    sandplay_path = _store_bytes(assessment_id, "sandplay.png", sandplay_bytes)
     transcript_path = None
-    transcript_rel = None
     if transcript_bytes:
-        transcript_path, transcript_rel = _store_bytes(assessment_id, "transcript.png", transcript_bytes)
+        transcript_path = _store_bytes(assessment_id, "transcript.png", transcript_bytes)
 
     row = Assessment(
         id=assessment_id,
@@ -649,29 +584,29 @@ async def create_assessment(
         heightmap_json=json.dumps(raw_payload.get("heightmap") or {}, ensure_ascii=False),
         grid_distribution_json=json.dumps(raw_payload.get("grid_distribution") or {}, ensure_ascii=False),
         items_json=json.dumps(raw_payload.get("items") or [], ensure_ascii=False),
-        status="analyzing",
+        status="queued",
     )
     db.add(row)
     db.commit()
 
     image_url = signed_media_url(PUBLIC_BASE_URL, assessment_id, "sandplay.png")
-    transcript_url = signed_media_url(PUBLIC_BASE_URL, assessment_id, "transcript.png") if transcript_rel else None
 
-    report_payload = dict(raw_payload)
-    previous = _previous_assessment_context(db, row)
-    if previous:
-        report_payload["_previous_assessment"] = previous
-
-    # 提交请求立即返回，报告生成放到响应之后的后台任务，避免学生长时间等待。
-    background_tasks.add_task(
-        _generate_report_in_background,
-        assessment_id,
-        report_payload,
-        sandplay_bytes,
-        transcript_bytes,
-        image_url,
-        transcript_url,
-    )
+    # 报告生成不再在 Web 进程内执行：生产环境入 Redis 队列，开发环境仍可本地后台执行。
+    if REPORT_QUEUE_ENABLED:
+        try:
+            await enqueue_report(assessment_id)
+        except Exception:
+            logger.exception("报告任务入队失败 assessment_id=%s", assessment_id)
+            row.status = "failed"
+            db.commit()
+            return fail(
+                request,
+                "REPORT_QUEUE_UNAVAILABLE",
+                "报告任务队列暂不可用，请稍后重试或联系管理员",
+                503,
+            )
+    else:
+        background_tasks.add_task(generate_and_store_report, assessment_id, attempt=1, max_tries=1)
 
     # 学生端只返回“已提交”回执，不返回临床报告正文。
     return ok(request, {
@@ -752,15 +687,18 @@ async def reanalyze_report(
             409,
         )
 
-    sandplay_path = Path(row.sandplay_image_path or "")
-    if not sandplay_path.is_file():
+    try:
+        sandplay_bytes = storage.read_bytes(row.sandplay_image_path, row.id, "sandplay.png")
+    except FileNotFoundError:
         return fail(request, "IMAGE_NOT_FOUND", "原始沙盘图片已丢失，无法重新分析", 409)
-    sandplay_bytes = sandplay_path.read_bytes()
     transcript_bytes = None
     transcript_url = None
-    if row.transcript_image_path and Path(row.transcript_image_path).is_file():
-        transcript_bytes = Path(row.transcript_image_path).read_bytes()
-        transcript_url = signed_media_url(PUBLIC_BASE_URL, row.id, "transcript.png")
+    if row.transcript_image_path:
+        try:
+            transcript_bytes = storage.read_bytes(row.transcript_image_path, row.id, "transcript.png")
+            transcript_url = signed_media_url(PUBLIC_BASE_URL, row.id, "transcript.png")
+        except FileNotFoundError:
+            logger.warning("重新分析时成绩单图片不存在，按无成绩单继续 assessment_id=%s", row.id)
 
 
     try:
@@ -768,7 +706,7 @@ async def reanalyze_report(
     except json.JSONDecodeError:
         return fail(request, "PAYLOAD_INVALID", "原始测评数据损坏，无法重新分析", 422)
 
-    previous = _previous_assessment_context(db, row)
+    previous = previous_assessment_context(db, row)
     if previous:
         payload["_previous_assessment"] = previous
     try:

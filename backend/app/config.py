@@ -23,6 +23,42 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 DATABASE_URL = _env("DATABASE_URL", f"sqlite:///{DATA_DIR / 'sandplay.db'}")
 PUBLIC_BASE_URL = _env("PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
+# PostgreSQL 连接池。SQLite 不使用这些参数。
+DB_POOL_SIZE = int(_env("DB_POOL_SIZE", "10"))
+DB_MAX_OVERFLOW = int(_env("DB_MAX_OVERFLOW", "5"))
+DB_POOL_RECYCLE_SECONDS = int(_env("DB_POOL_RECYCLE_SECONDS", "1800"))
+DB_POOL_TIMEOUT_SECONDS = int(_env("DB_POOL_TIMEOUT_SECONDS", "30"))
+DB_SSLMODE = _env("DB_SSLMODE", "require" if APP_ENV == "production" else "prefer")
+
+# 上传对象存储。生产环境必须使用 OSS；开发环境未配置时回退到本地 UPLOAD_DIR。
+OSS_BUCKET = _env("OSS_BUCKET")
+OSS_ENDPOINT = _env("OSS_ENDPOINT")
+OSS_PUBLIC_ENDPOINT = _env("OSS_PUBLIC_ENDPOINT") or OSS_ENDPOINT
+OSS_ACCESS_KEY_ID = _env("OSS_ACCESS_KEY_ID")
+OSS_ACCESS_KEY_SECRET = _env("OSS_ACCESS_KEY_SECRET")
+OSS_ECS_ROLE_NAME = _env("OSS_ECS_ROLE_NAME")
+OSS_KEY_PREFIX = _env("OSS_KEY_PREFIX", "assessments").strip("/")
+OSS_SIGNED_URL_TTL_SECONDS = int(_env("OSS_SIGNED_URL_TTL_SECONDS", "3600"))
+OSS_CONFIGURED = bool(
+    OSS_BUCKET
+    and OSS_ENDPOINT
+    and (
+        (OSS_ACCESS_KEY_ID and OSS_ACCESS_KEY_SECRET)
+        or OSS_ECS_ROLE_NAME
+    )
+)
+
+# 报告任务队列。开发环境默认关闭并退回 FastAPI BackgroundTasks；
+# 生产环境默认开启，必须配置 Redis，避免进程重启丢任务。
+REDIS_URL = _env("REDIS_URL")
+REPORT_QUEUE_ENABLED = _env(
+    "REPORT_QUEUE_ENABLED", "true" if APP_ENV == "production" else "false"
+).lower() in {"1", "true", "yes", "on"}
+REPORT_QUEUE_NAME = _env("REPORT_QUEUE_NAME", "sandplay:reports")
+REPORT_WORKER_MAX_JOBS = int(_env("REPORT_WORKER_MAX_JOBS", "50"))
+REPORT_JOB_TIMEOUT_SECONDS = int(_env("REPORT_JOB_TIMEOUT_SECONDS", "300"))
+REPORT_JOB_MAX_TRIES = int(_env("REPORT_JOB_MAX_TRIES", "3"))
+
 # 服务令牌只用于受控运维脚本。默认关闭，且不再提供任何内置默认值。
 COUNSELOR_TOKEN = _env("COUNSELOR_TOKEN")
 ENABLE_SERVICE_TOKEN = _env("ENABLE_SERVICE_TOKEN", "false").lower() in {"1", "true", "yes", "on"}

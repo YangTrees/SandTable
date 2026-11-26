@@ -5,7 +5,15 @@ from pathlib import Path
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from .config import DATABASE_URL, DATA_DIR
+from .config import (
+    DATABASE_URL,
+    DATA_DIR,
+    DB_MAX_OVERFLOW,
+    DB_POOL_RECYCLE_SECONDS,
+    DB_POOL_SIZE,
+    DB_POOL_TIMEOUT_SECONDS,
+    DB_SSLMODE,
+)
 
 
 def _normalise_database_url(url: str) -> str:
@@ -16,6 +24,11 @@ def _normalise_database_url(url: str) -> str:
             path = (DATA_DIR.parent / path).resolve()
         path.parent.mkdir(parents=True, exist_ok=True)
         return f"sqlite:///{path.as_posix()}"
+    # 阿里云 RDS / 常见 PaaS 常给出 postgres://，统一成 psycopg 驱动。
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url.removeprefix("postgres://")
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url.removeprefix("postgresql://")
     return url
 
 
@@ -24,8 +37,24 @@ class Base(DeclarativeBase):
 
 
 DATABASE_URL_RESOLVED = _normalise_database_url(DATABASE_URL)
-connect_args = {"check_same_thread": False} if DATABASE_URL_RESOLVED.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL_RESOLVED, future=True, pool_pre_ping=True, connect_args=connect_args)
+if DATABASE_URL_RESOLVED.startswith("sqlite"):
+    engine_kwargs = {
+        "connect_args": {"check_same_thread": False},
+    }
+else:
+    engine_kwargs = {
+        "pool_size": DB_POOL_SIZE,
+        "max_overflow": DB_MAX_OVERFLOW,
+        "pool_recycle": DB_POOL_RECYCLE_SECONDS,
+        "pool_timeout": DB_POOL_TIMEOUT_SECONDS,
+        "connect_args": {"sslmode": DB_SSLMODE} if DB_SSLMODE else {},
+    }
+engine = create_engine(
+    DATABASE_URL_RESOLVED,
+    future=True,
+    pool_pre_ping=True,
+    **engine_kwargs,
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
@@ -34,6 +63,35 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=engine)
     _migrate_legacy_schema()
+    _ensure_indexes()
+
+
+def _ensure_indexes() -> None:
+    """给已存在的库补复合索引；新库由 create_all 建表后再补一次。
+
+    这些索引服务两类高频查询：
+    - 学生端按学号/学校查上一份报告；
+    - 后台按状态/时间倒序列报告。
+    """
+    indexes = (
+        (
+            "ix_assessments_student_school_time",
+            "assessments (student_no, school_name, created_at DESC)",
+        ),
+        (
+            "ix_assessments_status_created",
+            "assessments (status, created_at DESC)",
+        ),
+        (
+            "ix_assessments_school_class_status",
+            "assessments (school_name, class_name, status, created_at DESC)",
+        ),
+    )
+    with engine.begin() as connection:
+        for name, target in indexes:
+            connection.execute(
+                text(f"CREATE INDEX IF NOT EXISTS {name} ON {target}")
+            )
 
 
 def _migrate_legacy_schema() -> None:
