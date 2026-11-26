@@ -29,6 +29,10 @@ DB_MAX_OVERFLOW = int(_env("DB_MAX_OVERFLOW", "5"))
 DB_POOL_RECYCLE_SECONDS = int(_env("DB_POOL_RECYCLE_SECONDS", "1800"))
 DB_POOL_TIMEOUT_SECONDS = int(_env("DB_POOL_TIMEOUT_SECONDS", "30"))
 DB_SSLMODE = _env("DB_SSLMODE", "require" if APP_ENV == "production" else "prefer")
+# 生产环境多 Worker / 多实例启动时不要在应用内并发建表；改为部署时执行一次 scripts/init_db.py。
+INIT_DB_ON_STARTUP = _env(
+    "INIT_DB_ON_STARTUP", "false" if APP_ENV == "production" else "true"
+).lower() in {"1", "true", "yes", "on"}
 
 # 上传对象存储。生产环境必须使用 OSS；开发环境未配置时回退到本地 UPLOAD_DIR。
 OSS_BUCKET = _env("OSS_BUCKET")

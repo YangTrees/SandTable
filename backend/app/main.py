@@ -39,6 +39,7 @@ from .config import (
     ENABLE_API_DOCS,
     ENABLE_MANUAL,
     ENABLE_SERVICE_TOKEN,
+    INIT_DB_ON_STARTUP,
     MEDIA_SIGNED_URL_TTL_SECONDS,
     MEDIA_SIGNING_SECRET,
     MEDIA_SIGNING_SECRET_CONFIGURED,
@@ -128,9 +129,10 @@ def _validate_release_config() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     _validate_release_config()
-    init_db()
-    with SessionLocal() as db:
-        ensure_admin_seed(db)
+    if INIT_DB_ON_STARTUP:
+        init_db()
+        with SessionLocal() as db:
+            ensure_admin_seed(db)
     yield
 
 

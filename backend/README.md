@@ -7,7 +7,7 @@ FastAPI + SQLAlchemy 2.x + SQLite / PostgreSQL，用于接收 3D 沙盘作品，
 ```powershell
 cd D:\AI\AI_SandBox\backend
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env   # 首次使用；按需填写多模态密钥
+Copy-Item .env.example .env   # 首次使用；本地开发需把 APP_ENV 改回 development，并把 DATABASE_URL 改为 sqlite
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -24,6 +24,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```env
 APP_ENV=production
 DATABASE_URL=postgresql+psycopg://sandplay:password@rm-xxx.pg.rds.aliyuncs.com:5432/sandplay
+INIT_DB_ON_STARTUP=false
 REDIS_URL=redis://:password@r-xxx.redis.rds.aliyuncs.com:6379/0
 REPORT_QUEUE_ENABLED=true
 OSS_BUCKET=sandplay-prod
@@ -33,7 +34,13 @@ OSS_ACCESS_KEY_ID=...
 OSS_ACCESS_KEY_SECRET=...
 ```
 
-Web 进程：
+首次部署先在**单个进程**里执行一次建表和建索引（此时不要启动 4 个 Web Worker）：
+
+```bash
+python -m scripts.init_db
+```
+
+之后启动 Web 进程。`INIT_DB_ON_STARTUP=false` 时应用不再自动建表；本地开发默认仍为 true。
 
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4 --proxy-headers
