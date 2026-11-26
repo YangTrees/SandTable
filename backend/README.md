@@ -41,6 +41,7 @@ python -m scripts.init_db
 ```
 
 之后启动 Web 进程。`INIT_DB_ON_STARTUP=false` 时应用不再自动建表；本地开发默认仍为 true。
+`docker-compose.prod.yml` 已包含一次性 `init` 服务，`api` 和 `worker` 会等它成功执行后再启动。
 
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4 --proxy-headers

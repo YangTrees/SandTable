@@ -1,8 +1,17 @@
 services:
+  init:
+    image: ${SANDPAY_IMAGE:-sandplay-api:latest}
+    env_file: /opt/sandplay/.env
+    command: ["python", "-m", "scripts.init_db"]
+    restart: "no"
+
   api:
     image: ${SANDPAY_IMAGE:-sandplay-api:latest}
     restart: always
     env_file: /opt/sandplay/.env
+    depends_on:
+      init:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     command:
@@ -22,4 +31,7 @@ services:
     image: ${SANDPAY_IMAGE:-sandplay-api:latest}
     restart: always
     env_file: /opt/sandplay/.env
+    depends_on:
+      init:
+        condition: service_completed_successfully
     command: ["arq", "app.worker.WorkerSettings"]
