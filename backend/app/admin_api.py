@@ -411,6 +411,15 @@ def _student_history_item(row: Assessment) -> dict[str, Any]:
         assessment_id=row.id,
         created_at=iso_utc(row.created_at),
     )
+    safe_representative = ""
+    for highlight in (positive.get("highlights") or []):
+        if (
+            isinstance(highlight, dict)
+            and highlight.get("label") == "你的核心意象"
+            and highlight.get("value")
+        ):
+            safe_representative = str(highlight["value"])
+            break
     return {
         "assessment_id": row.id,
         "status": row.status,
@@ -424,7 +433,7 @@ def _student_history_item(row: Assessment) -> dict[str, Any]:
         "report_no": positive.get("report_no") or f"PS-{row.id[:8].upper()}",
         "headline": positive.get("headline") or "这次沙盘作品已提交。",
         "created_at": iso_utc(row.created_at),
-        "representative_item_name": row.representative_item_name or "",
+        "representative_item_name": safe_representative,
         "sandplay_image_url": (
             signed_media_url(PUBLIC_BASE_URL, row.id, "sandplay.png")
             if row.sandplay_image_path

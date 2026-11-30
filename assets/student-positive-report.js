@@ -66,6 +66,7 @@
       ".spr-status-failed{background:#f6e4df;color:#8b3c2f}",
       ".spr-empty{padding:42px 24px;text-align:center;border:1px dashed #cbd9d2;border-radius:18px;background:#fff;color:#62756e}",
       ".spr-inline-report{margin:0 0 18px;padding:22px;border:1px solid #dde7e1;border-radius:18px;background:#fbfaf6}",
+      ".student-report{display:none!important}",
       ".spr-report{padding:2px 0 0}",
       ".spr-report-kicker{font:700 11px/1.3 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;letter-spacing:.12em;color:#93712f;margin-bottom:10px}",
       ".spr-report-title{margin:0;font:700 clamp(24px,3vw,34px)/1.28 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;color:#153a32}",
@@ -401,20 +402,32 @@
     return wrap;
   }
 
+  function removeLegacyLoadingNotes() {
+    document.querySelectorAll(".submit-note").forEach(function (node) {
+      var text = (node.textContent || "").trim();
+      if (text.indexOf("正在读取你的简略结果") !== -1 || text.indexOf("简略结果暂时无法读取") !== -1) {
+        node.remove();
+      }
+    });
+  }
+
   function applyInlineReport() {
     if (!state.lastPositive) return;
+    removeLegacyLoadingNotes();
     var legacy = document.querySelector(".student-report");
-    if (!legacy || !legacy.parentElement) return;
-    legacy.style.display = "none";
-    var parent = legacy.parentElement;
-    var existing = parent.querySelector(".spr-inline-report");
+    var host = legacy && legacy.parentElement ? legacy.parentElement : document.querySelector(".student-report-wrap");
+    if (!host) return;
+    if (legacy) legacy.style.display = "none";
+    var existing = host.querySelector(".spr-inline-report");
     if (existing && existing.__sprReport === state.lastPositive) return;
     var next = renderReport(state.lastPositive, true);
     next.__sprReport = state.lastPositive;
     if (existing) {
       existing.parentNode.replaceChild(next, existing);
+    } else if (legacy && legacy.nextSibling) {
+      host.insertBefore(next, legacy.nextSibling);
     } else {
-      parent.insertBefore(next, legacy.nextSibling);
+      host.insertBefore(next, host.firstChild);
     }
   }
 

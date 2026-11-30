@@ -405,102 +405,40 @@ def _normalise_academic_scores(value: Any) -> dict[str, Any]:
     return scores
 
 
-def _student_report_brief(row: Assessment) -> dict[str, Any] | None:
-    """学生端简略报告：只保留摘要、整体印象、六维方向、学业与建议。"""
-    if not row.report_json:
-        return None
-    try:
-        report = json.loads(row.report_json)
-    except (json.JSONDecodeError, TypeError):
-        return None
-    if not isinstance(report, dict):
-        return None
-
-    meta = report.get("meta") if isinstance(report.get("meta"), dict) else {}
-    summary = report.get("summary_card") if isinstance(report.get("summary_card"), dict) else {}
-    public = summary.get("public") if isinstance(summary.get("public"), dict) else {}
-    if not public:
-        public = summary
-    chapter1 = report.get("chapter_1_overview") if isinstance(report.get("chapter_1_overview"), dict) else {}
-    chapter3 = report.get("chapter_3_six_dimensions") if isinstance(report.get("chapter_3_six_dimensions"), dict) else {}
-    chapter4 = report.get("chapter_4_academic") if isinstance(report.get("chapter_4_academic"), dict) else {}
-    chapter9 = report.get("chapter_9_general_advice") if isinstance(report.get("chapter_9_general_advice"), dict) else {}
-
-    signals = []
-    for item in (public.get("signals") or [])[:4]:
-        if isinstance(item, dict) and item.get("label"):
-            signals.append({
-                "label": _clip_text(item.get("label"), 40),
-                "value": _clip_text(item.get("value"), 180),
-                "tone": str(item.get("tone") or "neutral"),
-            })
-
-    scene_imagery = [
-        _clip_text(item, 140)
-        for item in (chapter1.get("scene_imagery") or [])[:4]
-        if _clip_text(item, 140)
-    ]
-    scene_points = [
-        _clip_text(chapter1.get(key), 160)
-        for key in ("clusters", "blank_areas", "terrain_observation")
-        if _clip_text(chapter1.get(key), 160)
-    ]
-
-    dimensions = []
-    for item in (chapter3.get("dimensions") or [])[:6]:
-        if isinstance(item, dict):
-            dimensions.append({
-                "name": _clip_text(item.get("name"), 40),
-                "judgement": _clip_text(item.get("judgement"), 200),
-                "confidence": _clip_text(item.get("confidence") or "中", 12),
-            })
-
-    subjects = []
-    for item in (chapter4.get("subjects") or [])[:8]:
-        if isinstance(item, dict):
-            subjects.append({
-                "subject": _clip_text(item.get("subject"), 20),
-                "score": item.get("score"),
-                "full_score": item.get("full_score"),
-                "rate": item.get("rate"),
-                "grade": _clip_text(item.get("grade"), 20),
-            })
-    total = chapter4.get("total") if isinstance(chapter4.get("total"), dict) else {}
-    advice_items = [
-        _clip_text(item, 160)
-        for item in (chapter9.get("growth_mindset") or [])[:3]
-        if _clip_text(item, 160)
-    ]
-
+def _positive_student_brief(positive: dict[str, Any]) -> dict[str, Any]:
+    """把积极报告压成旧前端能读的简略结构，不再下发传统六维/学业判断。"""
+    highlights = positive.get("highlights") if isinstance(positive.get("highlights"), list) else []
+    sections = positive.get("sections") if isinstance(positive.get("sections"), list) else []
+    next_section = {}
+    for section in sections:
+        if isinstance(section, dict) and section.get("key") == "next_steps":
+            next_section = section
+            break
+    advice = [
+        str(item.get("detail") or "").strip()
+        for item in (next_section.get("items") or [])
+        if isinstance(item, dict) and str(item.get("detail") or "").strip()
+    ][:3]
     return {
-        "report_no": _clip_text(meta.get("report_no"), 40),
-        "generated_at": _clip_text(meta.get("generated_at"), 40),
-        "headline": _clip_text(public.get("headline") or summary.get("headline"), 260),
-        "signals": signals,
-        "next_step": _clip_text(public.get("next_step") or summary.get("next_step"), 200),
-        "note": _clip_text(public.get("note") or "本摘要为发展性评估参考，不含风险分级。", 200),
-        "overall": {
-            "title": _clip_text(chapter1.get("title"), 60),
-            "scene_imagery": scene_imagery,
-            "scene_points": scene_points,
-        },
-        "dimensions": dimensions,
-        "academic": {
-            "transcript_provided": bool(chapter4.get("transcript_provided")),
-            "transcript_image_provided": bool(chapter4.get("transcript_image_url")),
-            "overall_interpretation": _clip_text(chapter4.get("overall_interpretation"), 280),
-            "subjects": subjects,
-            "total": {
-                "score": total.get("score"),
-                "full_score": total.get("full_score"),
-                "rate": total.get("rate"),
-            },
-            "strengths": _clip_text(chapter4.get("strengths"), 200),
-            "weaknesses": _clip_text(chapter4.get("weaknesses"), 200),
-            "trend": _clip_text(chapter4.get("trend"), 200),
-        },
-        "advice": advice_items,
-        "disclaimer": _clip_text(chapter9.get("disclaimer") or meta.get("disclaimer"), 200),
+        "report_no": positive.get("report_no") or "",
+        "generated_at": positive.get("created_at") or "",
+        "headline": positive.get("headline") or "你的成长报告",
+        "next_step": positive.get("intro") or "",
+        "signals": [
+            {
+                "label": str(item.get("label") or "看见自己"),
+                "value": str(item.get("value") or ""),
+                "tone": "positive",
+            }
+            for item in highlights[:4]
+            if isinstance(item, dict)
+        ],
+        "note": positive.get("disclaimer") or "这是一份发展性成长反馈，不是临床诊断。",
+        "overall": {"scene_points": []},
+        "dimensions": [],
+        "academic": {},
+        "advice": advice,
+        "disclaimer": positive.get("disclaimer") or "",
     }
 
 
@@ -658,12 +596,14 @@ async def get_student_assessment_status(
         except (json.JSONDecodeError, TypeError):
             report_obj = {}
         if isinstance(report_obj, dict):
-            payload["positive_report"] = build_student_positive_report(
+            positive = build_student_positive_report(
                 report_obj,
                 assessment_id=row.id,
                 created_at=iso_utc(row.created_at),
             )
-        payload["brief"] = _student_report_brief(row)
+            payload["positive_report"] = positive
+            # 旧前端兼容字段也改成积极摘要，避免脚本未加载时露出六维/学业判断。
+            payload["brief"] = _positive_student_brief(positive)
     return ok(request, payload)
 
 
