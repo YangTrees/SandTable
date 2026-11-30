@@ -30,11 +30,13 @@ from .config import (
     ADMIN_SESSION_HOURS,
     COUNSELOR_TOKEN,
     ENABLE_SERVICE_TOKEN,
+    PUBLIC_BASE_URL,
     SEED_DEMO_USERS,
 )
 from .db import get_db
 from .models import AdminSession, AdminUser, Assessment, ReportReview, ShareLink
-from .utils import iso_utc, new_id, sign_report_media
+from .student_positive import build_student_positive_report
+from .utils import iso_utc, new_id, sign_report_media, signed_media_url
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 workbench_router = APIRouter(prefix="/api/v1/workbench", tags=["workbench"])
@@ -384,6 +386,53 @@ def _principal_payload(principal: AdminPrincipal) -> dict[str, Any]:
     }
 
 
+def _student_owns_assessment(row: Assessment, student: AdminUser | None) -> bool:
+    if student is None:
+        return False
+    student_no = (student.student_no or student.account or "").strip()
+    return bool(
+        student_no
+        and row.student_no == student_no
+        and row.student_name == (student.name or "学生")
+    )
+
+
+def _student_history_item(row: Assessment) -> dict[str, Any]:
+    report: dict[str, Any] = {}
+    if row.report_json:
+        try:
+            loaded = json.loads(row.report_json)
+            if isinstance(loaded, dict):
+                report = loaded
+        except (json.JSONDecodeError, TypeError):
+            report = {}
+    positive = build_student_positive_report(
+        report,
+        assessment_id=row.id,
+        created_at=iso_utc(row.created_at),
+    )
+    return {
+        "assessment_id": row.id,
+        "status": row.status,
+        "status_label": {
+            "queued": "排队中",
+            "running": "生成中",
+            "completed": "已完成",
+            "failed": "生成失败",
+        }.get(row.status, row.status or "未知"),
+        "report_ready": row.status == "completed" and bool(report),
+        "report_no": positive.get("report_no") or f"PS-{row.id[:8].upper()}",
+        "headline": positive.get("headline") or "这次沙盘作品已提交。",
+        "created_at": iso_utc(row.created_at),
+        "representative_item_name": row.representative_item_name or "",
+        "sandplay_image_url": (
+            signed_media_url(PUBLIC_BASE_URL, row.id, "sandplay.png")
+            if row.sandplay_image_path
+            else ""
+        ),
+    }
+
+
 async def _authenticate_login(
     request: Request,
     db: Session,
@@ -520,6 +569,76 @@ async def workbench_me(
             "auth_type": principal.auth_type,
         },
     )
+
+
+@workbench_router.get("/reports")
+async def workbench_reports(
+    request: Request,
+    principal: AdminPrincipal = Depends(require_student),
+    db: Session = Depends(get_db),
+):
+    """受测学生查看自己的往期报告列表，只返回成长报告摘要。"""
+    student = principal.user
+    if student is None:
+        raise HTTPException(status_code=403, detail="学生账号信息缺失")
+    student_no = (student.student_no or student.account or "").strip()
+    if not student_no:
+        raise HTTPException(status_code=403, detail="学生账号缺少学号，无法查询报告")
+
+    rows = (
+        db.query(Assessment)
+        .filter(
+            Assessment.student_no == student_no,
+            Assessment.student_name == (student.name or "学生"),
+        )
+        .order_by(Assessment.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    items = [_student_history_item(row) for row in rows]
+    completed = sum(1 for item in items if item["report_ready"])
+    return _ok(
+        request,
+        {
+            "items": items,
+            "total": len(items),
+            "completed": completed,
+            "student_no": student_no,
+        },
+    )
+
+
+@workbench_router.get("/reports/{assessment_id}")
+async def workbench_report_detail(
+    request: Request,
+    assessment_id: str,
+    principal: AdminPrincipal = Depends(require_student),
+    db: Session = Depends(get_db),
+):
+    """受测学生查看单份积极心理学成长报告，不返回临床/风险章节。"""
+    row = db.get(Assessment, assessment_id)
+    if not row or not _student_owns_assessment(row, principal.user):
+        raise HTTPException(status_code=404, detail="报告不存在")
+    if not row.report_json:
+        raise HTTPException(status_code=409, detail="报告尚未生成")
+    try:
+        report = json.loads(row.report_json)
+    except (json.JSONDecodeError, TypeError):
+        raise HTTPException(status_code=409, detail="报告内容暂不可读")
+    if not isinstance(report, dict):
+        raise HTTPException(status_code=409, detail="报告内容暂不可读")
+    positive = build_student_positive_report(
+        report,
+        assessment_id=row.id,
+        created_at=iso_utc(row.created_at),
+    )
+    return _ok(request, {
+        "assessment_id": row.id,
+        "report_no": positive.get("report_no") or f"PS-{row.id[:8].upper()}",
+        "created_at": iso_utc(row.created_at),
+        "status": row.status,
+        "positive_report": positive,
+    })
 
 
 @workbench_router.post("/logout")

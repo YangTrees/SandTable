@@ -18,7 +18,7 @@ import qrcode
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.orm import Session
@@ -59,6 +59,7 @@ from .report_queue import enqueue_report
 from .report_service import generate_and_store_report, previous_assessment_context
 from .schemas import AssessmentPayload, ShareRequest
 from .storage import storage
+from .student_positive import build_student_positive_report
 from .utils import (
     iso_utc,
     media_signature,
@@ -78,6 +79,7 @@ WORKBENCH_PATH = Path(__file__).resolve().parents[2] / "sandplay_workbench_react
 MANUAL_PATH = Path(__file__).resolve().parents[2] / "manual_web" / "心理沙盘系统_账户与全系统操作手册.html"
 MANUAL_ASSETS_DIR = Path(__file__).resolve().parents[2] / "manual_web" / "assets"
 ASSETS_DIR = Path(__file__).resolve().parents[2] / "assets"
+_WORKBENCH_HTML_CACHE: str | None = None
 
 logger = logging.getLogger(__name__)
 
@@ -651,6 +653,16 @@ async def get_student_assessment_status(
         "sandplay_image_url": signed_media_url(PUBLIC_BASE_URL, row.id, "sandplay.png") if row.sandplay_image_path else "",
     }
     if report_ready:
+        try:
+            report_obj = json.loads(row.report_json)
+        except (json.JSONDecodeError, TypeError):
+            report_obj = {}
+        if isinstance(report_obj, dict):
+            payload["positive_report"] = build_student_positive_report(
+                report_obj,
+                assessment_id=row.id,
+                created_at=iso_utc(row.created_at),
+            )
         payload["brief"] = _student_report_brief(row)
     return ok(request, payload)
 
@@ -925,8 +937,15 @@ async def manual_page():
 async def workbench_page():
     if not WORKBENCH_PATH.exists():
         raise HTTPException(status_code=404, detail="沙盘工作台页面尚未部署")
-    return FileResponse(
-        WORKBENCH_PATH,
+    global _WORKBENCH_HTML_CACHE
+    if _WORKBENCH_HTML_CACHE is None:
+        html = WORKBENCH_PATH.read_text(encoding="utf-8")
+        script = '<script src="/assets/student-positive-report.js" defer></script>'
+        if "student-positive-report.js" not in html:
+            html = html.replace("</body>", f"{script}\n</body>", 1)
+        _WORKBENCH_HTML_CACHE = html
+    return HTMLResponse(
+        _WORKBENCH_HTML_CACHE,
         media_type="text/html; charset=utf-8",
         headers=_HTML_NO_STORE,
     )
