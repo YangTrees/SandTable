@@ -117,6 +117,7 @@
     if (!signedIn) {
       state.historyRequested = false;
       state.history = null;
+      state.lastPositive = null;
       updateBadge(0);
       closeModal();
     } else if (!state.historyRequested) {
